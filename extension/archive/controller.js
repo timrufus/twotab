@@ -17,10 +17,10 @@ export function watchArchive(api, onChange) {
   return () => api.storage.local.onChanged.removeListener(listener);
 }
 
-async function send(api, type, fields) {
+async function send(api, type, fields, requestId) {
   let response;
   try {
-    response = await api.runtime.sendMessage(createArchivePageRequest(type, fields));
+    response = await api.runtime.sendMessage(createArchivePageRequest(type, fields, requestId));
   } catch {
     throw new ArchivePageError("Could not connect to the extension. Refresh this page.");
   }
@@ -35,6 +35,9 @@ export const restore = (api, collectionId, itemId) => send(api, Command.RESTORE,
 
 // Only IDs go to the worker; it removes them from a fresh copy of the collection.
 export const deleteEntry = (api, collectionId, itemId) => send(api, Command.DELETE, target(collectionId, itemId));
+
+// The same requestId continues a partly written import instead of starting a new one.
+export const importOneTab = (api, text, requestId) => send(api, Command.IMPORT_ONETAB, { text }, requestId);
 
 export async function storageUsage(api) {
   const local = api.storage.local;

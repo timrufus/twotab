@@ -15,6 +15,19 @@
         <span class="muted">Tab archive</span>
         <span id="usage" class="usage muted"></span>
       </header>
+      <details class="import-panel">
+        <summary>Import from OneTab</summary>
+        <p class="muted">In OneTab, open “Export URLs”, copy all the text and paste it here. Blank lines separate collections. Imported collections appear above existing ones. No tabs are opened or closed.</p>
+        <textarea id="onetab-text" rows="8" spellcheck="false" aria-label="OneTab export text"></textarea>
+        <p id="onetab-preview" class="import-preview" aria-live="polite"></p>
+        <ul id="onetab-skipped" class="import-skipped"></ul>
+        <p class="muted import-note">Importing the same text again, including after a browser restart, creates duplicate collections.</p>
+        <div class="import-actions">
+          <button id="onetab-confirm" type="button">Import</button>
+          <button id="onetab-retry" type="button" hidden>Retry</button>
+        </div>
+        <p id="onetab-result" class="status" role="status" aria-live="polite"></p>
+      </details>
       <p id="status" class="status" role="status" aria-live="polite"></p>
       <div id="collections" class="collections" aria-live="polite"></div>
       <p class="availability muted">Collections are stored locally in this browser profile and are deleted when the extension is removed.</p>

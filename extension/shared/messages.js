@@ -6,6 +6,7 @@ export const Command = Object.freeze({
   ARCHIVE_TABS: "archive-tabs",
   RESTORE: "restore",
   DELETE: "delete",
+  IMPORT_ONETAB: "import-onetab",
 });
 
 export const ArchiveMode = Object.freeze({
@@ -25,8 +26,8 @@ export function createRequest(type, source, mode) {
 }
 
 // Requests from the archive page; the worker takes the target window from the sender tab.
-export function createArchivePageRequest(type, fields) {
-  return { namespace: NAMESPACE, requestId: crypto.randomUUID(), type, ...fields };
+export function createArchivePageRequest(type, fields, requestId = crypto.randomUUID()) {
+  return { namespace: NAMESPACE, requestId, type, ...fields };
 }
 
 // Last command result per source window, kept in chrome.storage.session.

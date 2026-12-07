@@ -15,8 +15,11 @@ export function createQueue() {
 
 export const isQuotaError = (error) => /quota/i.test(String(error?.message ?? error ?? ""));
 
+// Highest sortOrder already promised to a batch that may not be fully written yet.
+export const SORT_ORDER_FLOOR_KEY = "meta:sortOrderFloor";
+
 function nextSortOrder(items) {
-  let max = 0;
+  let max = Number.isFinite(items[SORT_ORDER_FLOOR_KEY]) ? items[SORT_ORDER_FLOOR_KEY] : 0;
   for (const [key, value] of Object.entries(items)) {
     if (key.startsWith(COLLECTION_PREFIX) && Number.isFinite(value?.sortOrder)) max = Math.max(max, value.sortOrder);
   }
@@ -59,6 +62,33 @@ export function createArchiveStore(api, enqueue = createQueue()) {
         await local.set({ [key]: collection });
         return collection;
       });
+    },
+
+    // Reserves `count` consecutive sortOrder values above everything stored and returns the lowest.
+    // The reservation is persisted, so later collections are placed above a batch even while
+    // part of it is still unwritten.
+    reserveSortOrders(count) {
+      return enqueue(async () => {
+        const base = nextSortOrder(await local.get(null));
+        await local.set({ [SORT_ORDER_FLOOR_KEY]: base + count - 1 });
+        return base;
+      });
+    },
+
+    // Writes a fully built collection unless its key is already taken. Returns true if written.
+    writeCollectionIfMissing(collection) {
+      return enqueue(async () => {
+        const key = collectionKey(collection.id);
+        if ((await local.get(key))[key] !== undefined) return false;
+        await local.set({ [key]: collection });
+        return true;
+      });
+    },
+
+    // Number of the given collection IDs that are present in storage.
+    async countExisting(ids) {
+      const items = await local.get(ids.map(collectionKey));
+      return ids.filter((id) => items[collectionKey(id)] !== undefined).length;
     },
 
     async hasCollection(id) {

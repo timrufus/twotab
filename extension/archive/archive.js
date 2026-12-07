@@ -1,6 +1,7 @@
 import { resultKey } from "../shared/messages.js";
 import { showResult } from "../shared/results.js";
-import { deleteEntry, formatUsage, loadArchive, restore, storageUsage, watchArchive } from "./controller.js";
+import { deleteEntry, formatUsage, importOneTab, loadArchive, restore, storageUsage, watchArchive } from "./controller.js";
+import { attachImportForm } from "./onetab-form.js";
 import { countLabel, displayTitle, renderArchive } from "./view.js";
 
 const status = document.querySelector("#status");
@@ -86,6 +87,15 @@ async function reload() {
     loading = null;
   }
 }
+
+attachImportForm(document, {
+  textarea: document.querySelector("#onetab-text"),
+  preview: document.querySelector("#onetab-preview"),
+  skipped: document.querySelector("#onetab-skipped"),
+  confirm: document.querySelector("#onetab-confirm"),
+  retry: document.querySelector("#onetab-retry"),
+  result: document.querySelector("#onetab-result"),
+}, { send: (text, requestId) => importOneTab(chrome, text, requestId) });
 
 watchArchive(chrome, reload);
 await reload();

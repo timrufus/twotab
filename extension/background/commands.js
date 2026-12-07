@@ -4,9 +4,13 @@ import { SelectionProblem, selectTabs } from "../shared/selection.js";
 import { createArchiveStore } from "./archive-store.js";
 import { createArchiveTabs } from "./archive-tabs.js";
 import { createRestoreTabs } from "./restore-tabs.js";
+import { createImporter } from "./import-collections.js";
+import { parseOneTab } from "../shared/onetab.js";
 import { CommandError } from "./errors.js";
 
 export { CommandError };
+
+const MAX_IMPORT_TEXT = 20 * 1024 * 1024;
 
 const reopenMenu = () => new CommandError(
   "SOURCE_CHANGED",
@@ -97,6 +101,7 @@ export function createCommandHandler(api, { store = createArchiveStore(api) } = 
 
   const archiveTabs = createArchiveTabs(api, { store, collectTabs, openArchive: openArchiveOnce });
   const restoreTabs = createRestoreTabs(api, { store, validateWindow });
+  const importCollections = createImporter(api, { store });
 
   // Restore and delete come only from an archive page; its own window is the target window.
   function archivePageWindow(sender) {
@@ -128,6 +133,22 @@ export function createCommandHandler(api, { store = createArchiveStore(api) } = 
     }
   }
 
+  // The worker parses the text again instead of trusting the page's preview. A repeated request
+  // with the same requestId resumes the planned batch and does not parse the text again.
+  function importOneTab(message) {
+    if (typeof message.text !== "string" || message.text.length > MAX_IMPORT_TEXT) {
+      throw new CommandError("INVALID_REQUEST", "Could not read the import text.");
+    }
+    return importCollections({
+      requestId: message.requestId,
+      buildDrafts() {
+        const { collections } = parseOneTab(message.text);
+        if (collections.length === 0) throw new CommandError("NOTHING_TO_IMPORT", "The text contains no links to import.");
+        return collections;
+      },
+    });
+  }
+
   return async function handleCommand(message, sender) {
     if (sender?.id !== api.runtime.id || !sender.url?.startsWith(api.runtime.getURL(""))) {
       throw new CommandError("INVALID_SENDER", "This command is unavailable in this context.");
@@ -153,6 +174,9 @@ export function createCommandHandler(api, { store = createArchiveStore(api) } = 
       case Command.DELETE:
         archivePageWindow(sender);
         return deleteEntries(message);
+      case Command.IMPORT_ONETAB:
+        archivePageWindow(sender);
+        return importOneTab(message);
       default:
         throw new CommandError("UNKNOWN_COMMAND", "Unknown extension command.");
     }
