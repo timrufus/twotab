@@ -4,6 +4,8 @@ export const ARCHIVE_PATH = "archive/index.html";
 export const Command = Object.freeze({
   OPEN_ARCHIVE: "open-archive",
   ARCHIVE_TABS: "archive-tabs",
+  RESTORE: "restore",
+  DELETE: "delete",
 });
 
 export const ArchiveMode = Object.freeze({
@@ -20,6 +22,11 @@ export function createRequest(type, source, mode) {
     source,
     ...(mode ? { mode } : {}),
   };
+}
+
+// Requests from the archive page; the worker takes the target window from the sender tab.
+export function createArchivePageRequest(type, fields) {
+  return { namespace: NAMESPACE, requestId: crypto.randomUUID(), type, ...fields };
 }
 
 // Last command result per source window, kept in chrome.storage.session.

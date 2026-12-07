@@ -3,6 +3,7 @@ import { getHostname } from "../shared/urls.js";
 import { SelectionProblem, selectTabs } from "../shared/selection.js";
 import { createArchiveStore } from "./archive-store.js";
 import { createArchiveTabs } from "./archive-tabs.js";
+import { createRestoreTabs } from "./restore-tabs.js";
 import { CommandError } from "./errors.js";
 
 export { CommandError };
@@ -12,7 +13,7 @@ const reopenMenu = () => new CommandError(
   "The source tab has changed. Open the extension menu again.",
 );
 
-async function validateWindow(api, windowId) {
+export async function validateWindow(api, windowId) {
   if (!Number.isInteger(windowId) || windowId < 0) throw reopenMenu();
 
   let window;
@@ -95,6 +96,37 @@ export function createCommandHandler(api, { store = createArchiveStore(api) } = 
   }
 
   const archiveTabs = createArchiveTabs(api, { store, collectTabs, openArchive: openArchiveOnce });
+  const restoreTabs = createRestoreTabs(api, { store, validateWindow });
+
+  // Restore and delete come only from an archive page; its own window is the target window.
+  function archivePageWindow(sender) {
+    const archiveUrl = api.runtime.getURL(ARCHIVE_PATH);
+    if (!sender.tab || !Number.isInteger(sender.tab.windowId) || sender.url?.split(/[?#]/, 1)[0] !== archiveUrl) {
+      throw new CommandError("INVALID_SENDER", "This command is only available on the archive page.");
+    }
+    return sender.tab.windowId;
+  }
+
+  const isId = (value) => typeof value === "string" && value.length > 0 && value.length <= 256;
+  function readTarget(message, { allowItem }) {
+    const { collectionId, itemId } = message;
+    if (!isId(collectionId) || (itemId !== undefined && (!allowItem || !isId(itemId)))) {
+      throw new CommandError("INVALID_REQUEST", "Could not read the command.");
+    }
+    return { collectionId, itemId };
+  }
+
+  async function deleteEntries(message) {
+    const { collectionId, itemId } = readTarget(message, { allowItem: true });
+    try {
+      return itemId === undefined
+        ? await store.deleteCollection(collectionId)
+        : await store.deleteItems(collectionId, [itemId]);
+    } catch (error) {
+      if (error instanceof CommandError) throw error;
+      throw new CommandError("DELETE_FAILED", "Could not delete from the archive. Try again.");
+    }
+  }
 
   return async function handleCommand(message, sender) {
     if (sender?.id !== api.runtime.id || !sender.url?.startsWith(api.runtime.getURL(""))) {
@@ -113,6 +145,14 @@ export function createCommandHandler(api, { store = createArchiveStore(api) } = 
         return openArchiveOnce(message.source?.windowId);
       case Command.ARCHIVE_TABS:
         return archiveTabs(message);
+      case Command.RESTORE: {
+        const windowId = archivePageWindow(sender);
+        const { collectionId, itemId } = readTarget(message, { allowItem: true });
+        return restoreTabs({ requestId: message.requestId, collectionId, itemId, windowId });
+      }
+      case Command.DELETE:
+        archivePageWindow(sender);
+        return deleteEntries(message);
       default:
         throw new CommandError("UNKNOWN_COMMAND", "Unknown extension command.");
     }

@@ -33,3 +33,23 @@ export function showResult(element, result) {
   element.textContent = formatResult(result);
   element.dataset.kind = resultKind(result);
 }
+
+// English singular and plural forms.
+export function plural(count, [one, many]) {
+  return count === 1 ? one : many;
+}
+
+// Text for the result of opening a link or a whole collection from the archive page.
+export function formatRestoreResult(result) {
+  if (!result || typeof result !== "object") return "";
+  if (result.error) return result.error.message || "Could not open the links.";
+  if (result.interrupted) return "Opening the collection was interrupted. Tabs already opened will not be opened again.";
+  const parts = [`Opened ${result.opened} of ${result.total}.`];
+  if (result.windowGone) parts.push("The archive window was closed. Opening stopped.");
+  if (result.notOpened?.length) parts.push(`Not opened: ${result.notOpened.length}.`);
+  return parts.join(" ");
+}
+
+export const restoreResultKind = (result) => (
+  result && (result.error || result.interrupted || result.windowGone || result.notOpened?.length) ? "error" : "info"
+);

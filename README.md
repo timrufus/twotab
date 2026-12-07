@@ -10,7 +10,13 @@ Three archiving commands work in the menu. The popup captures the source window,
 
 Request statuses and the last result per window are kept in `chrome.storage.session`. Repeating a `requestId` does not create another collection. While a command runs, a second launch for that window is rejected. After a worker restart, unfinished commands are marked interrupted; closing does not resume. Results appear in the popup, on the archive page in that window and when the menu next opens if the popup closed earlier.
 
-The collection list on the archive page, restoration, import and backup have not been implemented yet.
+The archive page reads collections from `chrome.storage.local`, validates their format (`shared/archive-format.js`) and displays them by descending `sortOrder`: date, tab count, title (or URL if empty) and domain for each link. Corrupted records and unknown versions are not deleted: the page reports the unreadable count and shows readable collections. Changes from another window update the page; storage usage is shown at the top.
+
+The worker (`background/restore-tabs.js`) restores links in the window containing the archive page where the button was clicked. A single link opens in a new active tab. “Open collection” creates tabs sequentially in the background: regular tabs at the end of the window, pinned tabs after existing pinned tabs, preserving collection order. Existing tabs are untouched. While a collection is opening, another launch in the same window is rejected, including from a second archive page. One link’s failure does not stop the rest; the final result shows the opened count and unopened links. Opening stops if the archive window closes. Interrupted opening does not resume after a worker restart.
+
+Opened links remain in the archive. Links or collections can be removed, with confirmation for collection deletion. The page sends only IDs to the worker, which deletes them from a fresh snapshot in its write queue. Collections without links are removed. Repeated deletion of an absent item is safe.
+
+OneTab import and backup have not been implemented yet.
 
 ## Development setup
 
@@ -50,18 +56,18 @@ extension/
   background/                 Commands and service worker
   popup/                      Extension menu
   archive/                    Persistent archive page
-  shared/                     Messages, URLs and shared styles
+  shared/                     Messages, URLs, archive format and shared styles
 scripts/check.mjs             Project validation without a build step
 tests/                        Tests using the built-in node:test runner
 tab-archive.md                Development and acceptance plan
 ```
 
-The UI sends commands to the worker with a captured source window. All archive mutations run in the worker (`background/archive-store.js` handles the queue and writes; `background/archive-tabs.js` runs archiving commands). Result text lives in `shared/results.js`.
+The UI sends commands to the worker with a captured source window. All archive mutations run in the worker (`background/archive-store.js` handles the queue, writes and deletion; `background/archive-tabs.js` runs archiving commands; `background/restore-tabs.js` restores links). For the archive page, `archive/controller.js` reads data and sends worker requests and `archive/view.js` renders through `textContent` only. Result text lives in `shared/results.js`.
 
-Next: persistent archive page and restoration (Task 4). Mocked API tests do not replace manual acceptance testing in Brave.
+Next: OneTab import (Task 5). Mocked API tests do not replace manual acceptance testing in Brave.
 
 ## Validation
 
-On December 7, 2026, `npm run check` and all 57 `npm test` tests passed on Node.js 26.7.0. Installed Brave was identified as 158.1.100.58. Extension loading and the UI have not yet been checked in a real browser.
+On December 7, 2026, `npm run check` and all 79 `npm test` tests passed on Node.js 26.7.0. Installed Brave was identified as 158.1.100.58. Extension loading and the UI have not yet been checked in a real browser.
 
-For manual validation, load `extension/` and run the acceptance scenarios with fresh tabs: “Archive all tabs”, “all except this tab” and “this domain”. Saved collections are currently visible only in developer tools (`chrome.storage.local` on the service worker page); the archive list arrives in Task 4.
+For manual validation, load `extension/` and run the acceptance scenarios with fresh tabs: “Archive all tabs”, “all except this tab” and “this domain”. Then open a link and a whole collection from the archive, and delete a link and a collection.

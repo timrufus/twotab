@@ -1,6 +1,7 @@
-export const SCHEMA_VERSION = 1;
-export const COLLECTION_PREFIX = "collection:";
-export const collectionKey = (id) => `${COLLECTION_PREFIX}${id}`;
+import { COLLECTION_PREFIX, SCHEMA_VERSION, collectionKey, validateCollection } from "../shared/archive-format.js";
+import { CommandError } from "./errors.js";
+
+export { COLLECTION_PREFIX, SCHEMA_VERSION, collectionKey };
 
 // Runs read-modify-write tasks one at a time. A failed task does not stop the next one.
 export function createQueue() {
@@ -37,6 +38,9 @@ export function buildCollection({ id, createdAt, sortOrder, tabs }) {
   };
 }
 
+const unreadable = () => new CommandError("COLLECTION_UNREADABLE",
+  "The collection is corrupted or uses an unknown version. It has not been changed.");
+
 export function createArchiveStore(api, enqueue = createQueue()) {
   const local = api.storage.local;
 
@@ -60,6 +64,48 @@ export function createArchiveStore(api, enqueue = createQueue()) {
     async hasCollection(id) {
       const key = collectionKey(id);
       return Boolean((await local.get(key))[key]);
+    },
+
+    // Reads and checks one collection. Returns null if it does not exist; throws if it is unreadable.
+    async getCollection(id) {
+      const key = collectionKey(id);
+      const stored = (await local.get(key))[key];
+      if (stored === undefined) return null;
+      const collection = validateCollection(stored, key);
+      if (!collection) throw unreadable();
+      return collection;
+    },
+
+    // Removes the given items of one collection inside the queue, from a fresh read, so deletions
+    // from different windows never restore each other's items. A collection left empty is removed.
+    // Items or collections that are already gone are not an error.
+    deleteItems(collectionId, itemIds) {
+      return enqueue(async () => {
+        const key = collectionKey(collectionId);
+        const stored = (await local.get(key))[key];
+        if (stored === undefined) return { removedItems: 0, removedCollection: false };
+        const collection = validateCollection(stored, key);
+        if (!collection) throw unreadable();
+        const remove = new Set(itemIds);
+        const items = collection.items.filter((item) => !remove.has(item.id));
+        const removedItems = collection.items.length - items.length;
+        if (removedItems === 0) return { removedItems, removedCollection: false };
+        if (items.length === 0) {
+          await local.remove(key);
+          return { removedItems, removedCollection: true };
+        }
+        await local.set({ [key]: { ...collection, items } });
+        return { removedItems, removedCollection: false };
+      });
+    },
+
+    deleteCollection(collectionId) {
+      return enqueue(async () => {
+        const key = collectionKey(collectionId);
+        const exists = (await local.get(key))[key] !== undefined;
+        if (exists) await local.remove(key);
+        return { removedCollection: exists };
+      });
     },
   };
 }

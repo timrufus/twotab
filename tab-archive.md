@@ -68,12 +68,12 @@ The scaffold is ready. Opening the archive is wired up; the three archiving comm
 
 ### Task 4: Persistent archive page and restoration
 
-- [ ] On opening the archive, read and validate collections from local storage, display them by descending `sortOrder` and preserve link order. Show the date, tab count, title and domain of each link, or an empty state when there are no records. Use the URL for an empty title. Do not automatically delete corrupted records; show a read error and any readable collections.
-- [ ] Update open archive pages when storage changes in another window. “Open archive” reuses the archive page in the current window.
-- [ ] Implement opening a single link and “Open collection” using the window, focus, order and pinning rules in “Behavior”. If the target window disappears, stop and report it; do not silently switch to another window.
-- [ ] While a collection is opening, reject another launch for that collection in the same target window, including from a second archive page. Create tabs sequentially. Continue after individual failures, then show the opened count and unopened links. Do not automatically repeat successful opens. Do not automatically resume bulk opening after worker interruption.
-- [ ] Keep links in the archive after opening them. Allow explicit deletion of an item or collection, confirming deletion of an entire collection. Remove an empty collection after its last link is deleted. Send item IDs to the worker rather than a full collection snapshot. Repeated deletion of an absent item is safe.
-- [ ] Test title rendering as text, duplicate restoration, pinning with existing pinned tabs, focus, double clicks, partial opening failures and persistence after reopening the page. Add simultaneous deletion of two different links in one collection from two windows: both links must be removed and the rest preserved.
+- [x] On opening the archive, read and validate collections from local storage, display them by descending `sortOrder` and preserve link order. Show the date, tab count, title and domain of each link, or an empty state when there are no records. Use the URL for an empty title. Do not automatically delete corrupted records; show a read error and any readable collections.
+- [x] Update open archive pages when storage changes in another window. “Open archive” reuses the archive page in the current window.
+- [x] Implement opening a single link and “Open collection” using the window, focus, order and pinning rules in “Behavior”. If the target window disappears, stop and report it; do not silently switch to another window.
+- [x] While a collection is opening, reject another launch for that collection in the same target window, including from a second archive page. Create tabs sequentially. Continue after individual failures, then show the opened count and unopened links. Do not automatically repeat successful opens. Do not automatically resume bulk opening after worker interruption.
+- [x] Keep links in the archive after opening them. Allow explicit deletion of an item or collection, confirming deletion of an entire collection. Remove an empty collection after its last link is deleted. Send item IDs to the worker rather than a full collection snapshot. Repeated deletion of an absent item is safe.
+- [x] Test title rendering as text, duplicate restoration, pinning with existing pinned tabs, focus, double clicks, partial opening failures and persistence after reopening the page. Add simultaneous deletion of two different links in one collection from two windows: both links must be removed and the rest preserved.
 
 ### Task 5: Importing existing OneTab links
 

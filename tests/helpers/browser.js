@@ -1,9 +1,14 @@
 // In-memory stand-in for the chrome.* APIs the extension uses.
 export function createStorageArea() {
   const data = new Map();
+  const listeners = new Set();
+  const notify = (changes) => {
+    if (Object.keys(changes).length) for (const listener of listeners) listener(changes);
+  };
   const area = {
     data,
     beforeSet: null,
+    onChanged: { addListener: (fn) => listeners.add(fn), removeListener: (fn) => listeners.delete(fn) },
     async get(keys) {
       if (keys == null) return Object.fromEntries([...data].map(([key, value]) => [key, structuredClone(value)]));
       const list = typeof keys === "string" ? [keys] : Array.isArray(keys) ? keys : Object.keys(keys);
@@ -11,10 +16,20 @@ export function createStorageArea() {
     },
     async set(items) {
       if (area.beforeSet) await area.beforeSet(items);
-      for (const [key, value] of Object.entries(items)) data.set(key, structuredClone(value));
+      const changes = {};
+      for (const [key, value] of Object.entries(items)) {
+        changes[key] = { oldValue: data.get(key), newValue: structuredClone(value) };
+        data.set(key, structuredClone(value));
+      }
+      notify(changes);
     },
     async remove(keys) {
-      for (const key of [keys].flat()) data.delete(key);
+      const changes = {};
+      for (const key of [keys].flat()) {
+        if (data.has(key)) changes[key] = { oldValue: data.get(key) };
+        data.delete(key);
+      }
+      notify(changes);
     },
   };
   return area;
@@ -26,6 +41,8 @@ export function createBrowser({ windows = [1], tabs = [] } = {}) {
     tabs: tabs.map((tab) => ({ status: "complete", active: false, pinned: false, title: "", ...tab })),
     changes: [],
     failRemove: new Set(),
+    failCreate: new Set(),
+    beforeCreate: null,
     beforeRemove: null,
   };
   let nextId = 1000;
@@ -51,11 +68,17 @@ export function createBrowser({ windows = [1], tabs = [] } = {}) {
     tabs: {
       get: async (id) => copy(find(id)),
       query: async ({ windowId } = {}) => state.tabs.filter((tab) => windowId === undefined || tab.windowId === windowId).map(copy),
-      create: async ({ windowId, url, active = true }) => {
-        const tab = { id: nextId++, windowId, url, status: "complete", active: false, pinned: false, title: "" };
-        state.tabs.push(tab);
+      create: async ({ windowId, url, active = true, pinned = false, index }) => {
+        if (state.beforeCreate) await state.beforeCreate({ windowId, url });
+        if (!state.windows.some((window) => window.id === windowId)) throw new Error(`No window with id: ${windowId}.`);
+        if (state.failCreate.has(url)) throw new Error("Cannot create tab.");
+        const tab = { id: nextId++, windowId, url, status: "complete", active: false, pinned, title: "" };
+        const windowTabs = state.tabs.filter((item) => item.windowId === windowId);
+        const before = Number.isInteger(index) ? windowTabs[index] : undefined;
+        if (before) state.tabs.splice(state.tabs.indexOf(before), 0, tab);
+        else state.tabs.push(tab);
         if (active) activate(tab);
-        state.changes.push({ type: "create", id: tab.id, windowId, url });
+        state.changes.push({ type: "create", id: tab.id, windowId, url, active, pinned });
         return copy(tab);
       },
       update: async (id, properties) => {

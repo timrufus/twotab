@@ -13,14 +13,11 @@
       <header class="archive-header">
         <span class="brand">TwoTab</span>
         <span class="muted">Tab archive</span>
+        <span id="usage" class="usage muted"></span>
       </header>
-      <section class="empty-state" aria-labelledby="archive-title">
-        <span class="tab-symbol" aria-hidden="true"></span>
-        <h1 id="archive-title">A home for your tabs</h1>
-        <p class="muted">Your saved link collections will appear here.</p>
-        <p class="availability muted">Collections are saved in the browser’s local storage. Browsing and restoring them will be available later.</p>
-      </section>
       <p id="status" class="status" role="status" aria-live="polite"></p>
+      <div id="collections" class="collections" aria-live="polite"></div>
+      <p class="availability muted">Collections are stored locally in this browser profile and are deleted when the extension is removed.</p>
     </main>
   </body>
 </html>
