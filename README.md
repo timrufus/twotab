@@ -37,6 +37,7 @@ Project commands:
 - `npm run test:watch` — rerun tests when files change.
 - `npm run check` — JavaScript syntax, manifest, entry points and local script and stylesheet references.
 - `npm run validate` — project checks and tests together.
+- `npm run e2e` — end-to-end testing in a real browser (Brave in `/Applications` by default; use `npm run e2e -- /path/to/binary` for another Chromium browser). Launches a temporary profile, loads `extension/` using a command-line flag, serves test sites at `*.test` through a local HTTP server and controls the browser through the DevTools Protocol. The main profile is untouched.
 
 There are no external npm packages. Validation commands also work without installing dependencies.
 
@@ -68,10 +69,38 @@ tab-archive.md                Development and acceptance plan
 
 The UI sends commands to the worker with a captured source window. All archive mutations run in the worker (`background/archive-store.js` handles the queue, writes and deletion; `background/archive-tabs.js` runs archiving commands; `background/restore-tabs.js` restores links). For the archive page, `archive/controller.js` reads data and sends worker requests, `archive/view.js` renders through `textContent` only, and `archive/onetab-form.js` and `archive/backup-form.js` implement import and export forms. Result text lives in `shared/results.js`.
 
-Next: end-to-end testing and installation (Task 7). Mocked API tests do not replace manual acceptance testing in Brave.
+All planned MVP stages are complete. Mocked API tests and the automated run do not replace manual acceptance testing through the extension menu in Brave.
 
 ## Validation
 
-On December 7, 2026, `npm run check` and all 112 `npm test` tests passed on Node.js 26.7.0. Installed Brave was identified as 158.1.100.58. Extension loading and the UI have not yet been checked in a real browser.
+On December 7, 2026, `npm run check` and all `npm test` tests passed on Node.js 26.7.0.
 
-For manual validation, load `extension/` and run the acceptance scenarios with fresh tabs: “Archive all tabs”, “all except this tab” and “this domain”. Then open a link and a whole collection from the archive, and delete a link and a collection.
+End-to-end run of `npm run e2e` (14 checks, all passed):
+
+| Browser | Version | Result |
+| --- | --- | --- |
+| Brave (macOS 15.7.7, M1 Pro) | Brave 158.1.100.58, Chromium 158.0.8127.42 | 14/14 |
+| Chromium-Gost (in place of Chrome) | 135.0.7049.115 | 14/14 |
+
+Desktop Chrome is not installed on this machine; basic validation used Chromium-Gost. Chrome still needs manual testing.
+
+Automatically checked in a separate temporary profile:
+
+- The three acceptance scenarios: “Archive all tabs” (including a pinned tab), “all except this tab” and “this domain”; window B is untouched and opening the archive creates no records;
+- Domain selection is cancelled if the source tab changes domain; an empty selection does not create a collection;
+- Collections remain after restarting the browser with the same profile; restoration preserves pinned state and keeps the archive page active;
+- Repeating “Open collection” while it is already running is rejected;
+- Two archive pages simultaneously delete different links from one collection: both are removed, the others remain and both pages rerender;
+- Export, import into a clean profile (matching IDs, dates, pinned state and order), a repeated import that adds nothing, and OneTab text import;
+- Loading the same directory again in the same profile models an update: the archive remains and the worker responds;
+- Incognito access is forbidden (`isAllowedIncognitoAccess() === false`);
+- An archive with 10,000 links (100 collections of 100, about 2.2 MB of the 10 MB quota): import ~0.4–0.7 s, archive page load ~0.5 s, worst scrolling frame 16–190 ms, deletion with rerendering ~0.45 s, export 0.1–0.4 s. No long stalls; batched rendering was unnecessary. Bulk opening was tested on a four-link collection.
+
+Worker interruption between saving and completing tab closure, popup closure during a command, storage exhaustion and partial opening, closing and import failures are covered by mocked API unit tests (`tests/archive-tabs.test.js`, `tests/restore.test.js`, `tests/popup.test.js`, `tests/onetab.test.js`, `tests/backup.test.js`), because their timing cannot be reproduced reliably in a real browser.
+
+Remaining manual checks:
+
+- Clicking popup buttons (the automated run sends equivalent messages from an extension page);
+- The Reload button at `brave://extensions`: for extensions loaded by command-line flag, `chrome.runtime.reload()` is unreliable under automation in Brave 158, so the script models an update by restarting with the same directory;
+- Acceptance testing in desktop Chrome;
+- Checking in an incognito window that the extension is unavailable in the UI.
