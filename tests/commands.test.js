@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createCommandHandler, validateSource } from "../extension/background/commands.js";
+import { collectTabs, createCommandHandler, validateSource } from "../extension/background/commands.js";
 import { ArchiveMode, Command, NAMESPACE } from "../extension/shared/messages.js";
 
 function fixture() {
@@ -110,5 +110,23 @@ test("all-tabs mode does not depend on the original tab still existing", async (
 test("unfinished archive commands fail explicitly without modifying tabs", async () => {
   const f = fixture();
   await assert.rejects(f.handle(f.request(Command.ARCHIVE_TABS, ArchiveMode.ALL), f.sender), { code: "NOT_IMPLEMENTED" });
+  assert.equal(f.changes.length, 0);
+});
+
+test("the worker snapshots only the source window and reports an empty selection", async () => {
+  const f = fixture();
+  f.tabs.push(
+    { id: 11, windowId: 1, index: 1, url: "https://github.com/", status: "complete" },
+    { id: 12, windowId: 1, index: 2, url: "https://youtube.com/watch?v=2", status: "complete" },
+    { id: 20, windowId: 2, index: 0, url: "https://www.youtube.com/watch?v=3", status: "complete" },
+  );
+  f.tabs[0].index = 0;
+  assert.deepEqual((await collectTabs(f.api, f.source, ArchiveMode.SAME_DOMAIN)).map((tab) => tab.id), [10, 12]);
+  assert.deepEqual((await collectTabs(f.api, f.source, ArchiveMode.EXCEPT_CURRENT)).map((tab) => tab.id), [11, 12]);
+
+  f.tabs.splice(1, 2);
+  await assert.rejects(collectTabs(f.api, f.source, ArchiveMode.EXCEPT_CURRENT), { code: "NO_TABS", message: "No eligible tabs." });
+  f.tabs[0].url = "brave://newtab";
+  await assert.rejects(f.handle(f.request(Command.ARCHIVE_TABS, ArchiveMode.ALL), f.sender), { code: "NO_TABS" });
   assert.equal(f.changes.length, 0);
 });

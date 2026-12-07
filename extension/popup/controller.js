@@ -1,5 +1,6 @@
-import { ArchiveMode, Command, createRequest } from "../shared/messages.js";
+import { Command, createRequest } from "../shared/messages.js";
 import { getHostname } from "../shared/urls.js";
+import { isModeAvailable as isModeAvailableFor } from "../shared/selection.js";
 
 export class PopupError extends Error {}
 
@@ -12,10 +13,10 @@ export async function captureSource(api) {
   return Object.freeze({ windowId: tab.windowId, tabId: tab.id, hostname: getHostname(tab.url) });
 }
 
-export function isModeAvailable(source, mode) {
-  if (!source) return false;
-  return mode === ArchiveMode.SAME_DOMAIN ? Boolean(source.hostname) : Object.values(ArchiveMode).includes(mode);
-}
+export const isModeAvailable = (source, mode) => Boolean(source) && isModeAvailableFor(mode, source.hostname);
+
+// The same normalized hostname the worker compares against; null on browser pages.
+export const domainLabel = (source) => source?.hostname ?? "Unavailable on this page";
 
 export async function sendCommand(api, type, source, mode) {
   let response;

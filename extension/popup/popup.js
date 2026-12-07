@@ -1,8 +1,8 @@
-import { archiveTabs, captureSource, isModeAvailable, openArchive } from "./controller.js";
+import { archiveTabs, captureSource, domainLabel, isModeAvailable, openArchive } from "./controller.js";
 
 const openArchiveButton = document.querySelector("#open-archive");
 const modeButtons = [...document.querySelectorAll("button[data-mode]")];
-const domainLabel = document.querySelector("#domain");
+const domainText = document.querySelector("#domain");
 const status = document.querySelector("#status");
 let source;
 let busy = false;
@@ -29,9 +29,9 @@ async function run(action) {
 
 try {
   source = await captureSource(chrome);
-  domainLabel.textContent = source.hostname ?? "Unavailable on this page";
+  domainText.textContent = domainLabel(source);
 } catch (error) {
-  domainLabel.textContent = "Domain unavailable";
+  domainText.textContent = "Domain unavailable";
   status.textContent = error.message || "Could not identify the source tab.";
 }
 render();

@@ -1,5 +1,6 @@
 import { ARCHIVE_PATH, ArchiveMode, Command, NAMESPACE } from "../shared/messages.js";
 import { getHostname } from "../shared/urls.js";
+import { SelectionProblem, selectTabs } from "../shared/selection.js";
 
 export class CommandError extends Error {
   constructor(code, message) {
@@ -54,6 +55,23 @@ export async function validateSource(api, source, mode) {
   }
 }
 
+// Snapshot the source window at execution time and apply the shared selection rules.
+export async function collectTabs(api, source, mode) {
+  await validateSource(api, source, mode);
+  const tabs = await api.tabs.query({ windowId: source.windowId });
+  const result = selectTabs({
+    mode, sourceTabId: source.tabId, hostname: source.hostname, windowId: source.windowId, tabs,
+  });
+  if (!result.ok) {
+    if (result.problem === SelectionProblem.INVALID_MODE) {
+      throw new CommandError("INVALID_MODE", "Unknown tab archiving mode.");
+    }
+    throw reopenMenu();
+  }
+  if (result.tabs.length === 0) throw new CommandError("NO_TABS", "No eligible tabs.");
+  return result.tabs;
+}
+
 export function createCommandHandler(api) {
   const openingArchives = new Map();
 
@@ -95,7 +113,7 @@ export function createCommandHandler(api) {
       case Command.OPEN_ARCHIVE:
         return openArchiveOnce(message.source?.windowId);
       case Command.ARCHIVE_TABS:
-        await validateSource(api, message.source, message.mode);
+        await collectTabs(api, message.source, message.mode);
         // Enable the UI only after save-before-close is implemented and tested.
         throw new CommandError("NOT_IMPLEMENTED", "Saving tabs is not available yet.");
       default:

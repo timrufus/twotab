@@ -6,7 +6,7 @@ A local tab archive for desktop Brave on macOS and Chrome. Features and acceptan
 
 A Manifest V3 extension scaffold in JavaScript and HTML/CSS, without a build step or external dependencies. Opening the archive from the extension menu works, including reusing a page in the source window. Command context validation, domain normalization and background messaging are in place. Private windows are disabled.
 
-Saving and closing tabs, archive content, restoration, import and backup have not been implemented yet. The three menu commands send the captured context (window, active tab and displayed domain), mode and `requestId` to the worker. The worker validates the context and currently responds “Saving tabs is not available yet” without closing anything. The scaffold does not modify the local archive.
+Saving and closing tabs, archive content, restoration, import and backup have not been implemented yet. The three menu commands send the captured context (window, active tab and displayed domain), mode and `requestId` to the worker. The worker validates the context, snapshots the source window and selects tabs using shared rules (`extension/shared/selection.js`). An empty selection returns “No eligible tabs”; otherwise it currently returns “Saving tabs is not available yet” without closing anything. The scaffold does not modify the local archive.
 
 ## Development setup
 

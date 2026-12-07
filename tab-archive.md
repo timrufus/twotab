@@ -52,9 +52,9 @@ The scaffold is ready. Opening the archive is wired up; the three archiving comm
 
 ### Task 2: Tab selection for the three commands
 
-- [ ] Extract selection into a pure function taking the mode, source tab, captured hostname and a snapshot of the source window’s tabs when the command runs. Preserve left-to-right order, separate instances of duplicate URLs, and full URLs with query strings and fragments.
-- [ ] Test all three modes, two windows, a single tab, browser pages, pinned tabs, www, subdomains, a lookalike hostname such as youtube.com.example.org, and domain changes after opening the popup.
-- [ ] Use the same hostname normalization for popup command availability and domain display.
+- [x] Extract selection into a pure function taking the mode, source tab, captured hostname and a snapshot of the source window’s tabs when the command runs. Preserve left-to-right order, separate instances of duplicate URLs, and full URLs with query strings and fragments.
+- [x] Test all three modes, two windows, a single tab, browser pages, pinned tabs, www, subdomains, a lookalike hostname such as youtube.com.example.org, and domain changes after opening the popup.
+- [x] Use the same hostname normalization for popup command availability and domain display.
 
 ### Task 3: Saving and closing tabs
 

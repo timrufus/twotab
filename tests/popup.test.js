@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { archiveTabs, captureSource, isModeAvailable, openArchive } from "../extension/popup/controller.js";
+import { archiveTabs, captureSource, domainLabel, isModeAvailable, openArchive } from "../extension/popup/controller.js";
 import { createCommandHandler } from "../extension/background/commands.js";
 import { ArchiveMode, Command, NAMESPACE } from "../extension/shared/messages.js";
 
@@ -58,6 +58,13 @@ test("only the domain command is unavailable on a browser page", async () => {
   assert.equal(isModeAvailable(source, ArchiveMode.ALL), true);
   assert.equal(isModeAvailable(source, ArchiveMode.EXCEPT_CURRENT), true);
   assert.equal(isModeAvailable(undefined, ArchiveMode.ALL), false);
+  assert.equal(domainLabel(source), "Unavailable on this page");
+});
+
+test("the popup shows the normalized hostname the worker will compare", async () => {
+  const source = await captureSource(browser({ ...youtube, url: "https://WWW.YouTube.com:443/watch?v=1#t" }).api);
+  assert.equal(domainLabel(source), "youtube.com");
+  assert.equal(isModeAvailable(source, ArchiveMode.SAME_DOMAIN), true);
 });
 
 test("archive commands carry the captured source, mode and a unique request id", async () => {
