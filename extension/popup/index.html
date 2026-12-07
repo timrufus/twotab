@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>TwoTab</title>
+    <link rel="stylesheet" href="../shared/base.css">
+    <link rel="stylesheet" href="popup.css">
+    <script type="module" src="popup.js"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1 class="brand">TwoTab</h1>
+        <p class="muted">Tab archive</p>
+      </header>
+      <div class="commands" aria-describedby="availability">
+        <button type="button" data-mode="all" disabled>Archive all tabs</button>
+        <button type="button" data-mode="except-current" disabled>Archive all except this tab</button>
+        <button type="button" data-mode="same-domain" disabled>
+          Archive tabs from this domain
+          <span id="domain" class="domain">Checking domain…</span>
+        </button>
+      </div>
+      <p id="availability" class="hint muted">Saving tabs is not available yet.</p>
+      <button id="open-archive" class="primary" type="button" disabled>Open archive</button>
+      <p id="status" class="status" role="status" aria-live="polite"></p>
+    </main>
+  </body>
+</html>

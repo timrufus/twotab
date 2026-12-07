@@ -1,0 +1,16 @@
+{
+  "name": "twotab",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A local tab archive for Brave and Chrome",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test",
+    "test:watch": "node --test --watch",
+    "check": "node scripts/check.mjs",
+    "validate": "npm run check && npm test"
+  }
+}

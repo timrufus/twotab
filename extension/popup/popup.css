@@ -1,0 +1,20 @@
+body { width: 350px; }
+main { padding: 20px; }
+header { margin-bottom: 20px; }
+.commands { display: grid; gap: 8px; }
+button {
+  width: 100%;
+  padding: 11px 13px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+button:disabled { cursor: not-allowed; color: var(--muted); }
+.domain { display: block; font-size: 12px; margin-top: 3px; overflow-wrap: anywhere; }
+.hint { font-size: 12px; margin: 12px 0 18px; }
+.primary { background: var(--accent); color: var(--accent-text); border-color: transparent; text-align: center; }
+.primary:disabled { opacity: 0.6; color: var(--accent-text); }
+.status { margin-top: 12px; }
