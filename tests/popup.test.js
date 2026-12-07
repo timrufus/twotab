@@ -115,6 +115,9 @@ test("a result for a closed popup is shown once at the next opening; progress st
   await session.set({ [resultKey(1)]: { requestId: "a", saved: 2, inProgress: true } });
   assert.equal((await takeLastResult(api, 1)).inProgress, true);
   assert.equal(session.data.has(resultKey(1)), true);
+  await session.set({ [resultKey(1)]: { requestId: "a", windowId: 1, pending: true } });
+  assert.equal((await takeLastResult(api, 1)).pending, true);
+  assert.equal(session.data.has(resultKey(1)), true, "a command still saving stays visible");
 
   await session.set({ [resultKey(1)]: { requestId: "a", saved: 2, closed: 2 } });
   assert.equal((await takeLastResult(api, 1)).closed, 2);
@@ -149,4 +152,15 @@ test("an answered archive command leaves no stale result behind", async () => {
   };
   await assert.rejects(archiveTabs(f.api, source, ArchiveMode.ALL), /Not enough space/);
   assert.equal(f.api.storage.session.data.has(resultKey(1)), false);
+});
+
+test("when the worker stops before answering, the stored result is kept for the restarted worker to finish", async () => {
+  const f = browser({ ...youtube });
+  const source = await captureSource(f.api);
+  f.api.runtime.sendMessage = async (message) => {
+    await f.api.storage.session.set({ [`result:1`]: { requestId: message.requestId, windowId: 1, inProgress: true } });
+    throw new Error("The message port closed before a response was received.");
+  };
+  await assert.rejects(archiveTabs(f.api, source, ArchiveMode.ALL), /connect/);
+  assert.equal((await takeLastResult(f.api, 1)).inProgress, true);
 });

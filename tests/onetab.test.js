@@ -4,7 +4,7 @@ import { SkipReason, parseOneTab } from "../extension/shared/onetab.js";
 import { createCommandHandler } from "../extension/background/commands.js";
 import { SORT_ORDER_FLOOR_KEY } from "../extension/background/archive-store.js";
 import { collectionKey, readArchive } from "../extension/shared/archive-format.js";
-import { Command, NAMESPACE } from "../extension/shared/messages.js";
+import { Command, NAMESPACE, resultKey } from "../extension/shared/messages.js";
 import { attachImportForm, describePreview, formatImportResult } from "../extension/archive/onetab-form.js";
 import { createBrowser, deferred } from "./helpers/browser.js";
 import { createDocument } from "./helpers/dom.js";
@@ -187,7 +187,8 @@ test("partial write failure reports the actual count; retry with the same reques
   env.api.storage.local.beforeSet = null;
   await env.importText("https://new.example/", { requestId: "other" });
 
-  const second = await env.importText("ignored on resume", { requestId: "imp" });
+  await assert.rejects(env.importText("https://changed.example/", { requestId: "imp" }), { code: "IMPORT_CHANGED" });
+  const second = await env.importText(text, { requestId: "imp" });
   assert.deepEqual(second, { requestId: "imp", total: 3, added: 3, complete: true, links: 3 });
   const order = env.stored().map((c) => c.items[0].url);
   assert.deepEqual(order, ["https://new.example/", "https://1.example/", "https://2.example/", "https://3.example/", "https://old.example/"]);
@@ -224,7 +225,7 @@ test("after a worker restart the import is not continued automatically; the same
   env.api.storage.local.beforeSet = (items) => {
     if (Object.keys(items).some((key) => key.startsWith("collection:")) && ++writes === 2) return stall.promise;
   };
-  env.importText(text, { requestId: "imp" });
+  env.importText(text, { requestId: "imp" }).catch(() => {}); // the old worker never finishes
   await new Promise((resolve) => setTimeout(resolve, 10));
   assert.equal(env.stored().length, 1);
 
@@ -295,6 +296,10 @@ test("form sends nothing until confirmed and retries with the same requestId", a
   assert.equal(elements.result.dataset.kind, "error");
   assert.match(elements.result.textContent, /Added collections: 1 of 2/);
   assert.equal(elements.retry.hidden, false);
+  assert.equal(elements.confirm.disabled, true, "a new import of the same text would duplicate what was written");
+  elements.confirm.click();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(calls.length, 1);
 
   elements.retry.click();
   await new Promise((resolve) => setImmediate(resolve));
@@ -315,9 +320,129 @@ test("editing the text after a failure starts a new import", async () => {
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(elements.result.textContent, "Could not connect to the extension.");
   assert.equal(elements.retry.hidden, false);
+  assert.equal(elements.confirm.disabled, true);
   type("https://b.example/");
   assert.equal(elements.retry.hidden, true);
+  assert.equal(elements.confirm.disabled, false);
   elements.confirm.click();
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(calls, ["id-1", "id-2"]);
+});
+
+// Leaves a partial OneTab import with requestId "old-imp": its plan stays in storage.session.
+async function leavePartialImport(env) {
+  let writes = 0;
+  env.api.storage.local.beforeSet = (items) => {
+    if (Object.keys(items).some((key) => key.startsWith("collection:")) && ++writes === 2) {
+      throw new Error("QUOTA_BYTES quota exceeded");
+    }
+  };
+  const partial = await env.importText("https://1.example/\n\nhttps://2.example/", { requestId: "old-imp" });
+  assert.equal(partial.complete, false);
+  env.api.storage.local.beforeSet = null;
+}
+
+// storage.session refuses new data while any unfinished import plan is still there.
+function fillSessionWhilePlansRemain(env) {
+  env.api.storage.session.beforeSet = (items) => {
+    const hasPlan = [...env.api.storage.session.data.values()].some((record) => Array.isArray(record?.planned)
+      && (record.status === "partial" || record.status === "interrupted"));
+    const growing = Object.values(items).some((record) => record?.status !== "expired");
+    if (hasPlan && growing) throw new Error("QUOTA_BYTES quota exceeded");
+  };
+}
+
+test("full session storage releases plans of unfinished imports; their retry is refused instead of duplicating", async () => {
+  const env = await setup();
+  await leavePartialImport(env);
+  fillSessionWhilePlansRemain(env);
+
+  const fresh = await env.importText("https://new.example/", { requestId: "new-imp" });
+  assert.equal(fresh.complete, true);
+  assert.deepEqual(env.api.storage.session.data.get("import:old-imp"), { requestId: "old-imp", kind: "onetab", status: "expired" });
+
+  await assert.rejects(env.importText("https://1.example/\n\nhttps://2.example/", { requestId: "old-imp" }),
+    { code: "IMPORT_EXPIRED" });
+  assert.deepEqual(env.stored().map((c) => c.items[0].url).sort(), ["https://1.example/", "https://new.example/"]);
+});
+
+test("a plan that does not fit even after releasing old plans is reported as too large", async () => {
+  const env = await setup();
+  env.api.storage.session.beforeSet = () => { throw new Error("QUOTA_BYTES quota exceeded"); };
+  await assert.rejects(env.importText(TWO), { code: "IMPORT_TOO_LARGE", message: /too large/ });
+  assert.equal(env.stored().length, 0);
+});
+
+test("text larger than the import limit is rejected with a size message", async () => {
+  const env = await setup();
+  await assert.rejects(env.importText("x".repeat(32 * 1024 * 1024 + 1)), { code: "IMPORT_TOO_LARGE", message: /32 MB/ });
+});
+
+test("leftover import plans do not block sending tabs", async () => {
+  const env = await setup();
+  env.state.tabs.push({ id: 5, windowId: 1, url: "https://keep.example/", status: "complete", active: false, pinned: false, title: "" });
+  await leavePartialImport(env);
+  fillSessionWhilePlansRemain(env);
+  const popup = { id: "test", url: env.api.runtime.getURL("popup/index.html") };
+  const handler = createCommandHandler(env.api);
+  const result = await handler({
+    namespace: NAMESPACE, requestId: "send", type: Command.ARCHIVE_TABS,
+    source: { windowId: 1, tabId: 1, hostname: null }, mode: "all",
+  }, popup);
+  assert.equal(result.saved, 1);
+  assert.equal(env.api.storage.session.data.get("import:old-imp").status, "expired");
+});
+
+test("a plan larger than the whole session storage is refused without releasing other unfinished imports", async () => {
+  const env = await setup();
+  await leavePartialImport(env);
+  env.api.storage.session.QUOTA_BYTES = 2000;
+  const big = Array.from({ length: 100 }, (_, index) => `https://big.example/${index}`).join("\n\n");
+  await assert.rejects(env.importText(big), { code: "IMPORT_TOO_LARGE", message: /too large/ });
+  assert.equal(env.api.storage.session.data.get("import:old-imp").status, "partial");
+});
+
+test("a plan larger than half of the session storage is refused, leaving room for other commands", async () => {
+  const env = await setup();
+  const big = Array.from({ length: 100 }, (_, index) => `https://big.example/${index}`).join("\n\n");
+  const probe = await setup();
+  let planSize = 0;
+  probe.api.storage.session.beforeSet = (items) => {
+    for (const [key, value] of Object.entries(items)) {
+      if (value?.status === "importing") planSize = Math.max(planSize, key.length + JSON.stringify(value).length);
+    }
+  };
+  await probe.importText(big);
+  env.api.storage.session.QUOTA_BYTES = planSize + 1000;
+  await assert.rejects(env.importText(big), { code: "IMPORT_TOO_LARGE" });
+});
+
+test("a full session storage while closing tabs releases leftover import plans so the result becomes final", async () => {
+  const env = await setup();
+  env.state.tabs.push({ id: 5, windowId: 1, url: "https://keep.example/", status: "complete", active: false, pinned: false, title: "" });
+  const handler = createCommandHandler(env.api);
+  const popup = { id: "test", url: env.api.runtime.getURL("popup/index.html") };
+  // An import that is left partial after the command has started fills the storage.
+  const realSet = env.api.storage.session.set.bind(env.api.storage.session);
+  let leftPlan = false;
+  env.api.storage.session.set = async (items) => {
+    const closing = Object.values(items).some((record) => record?.status === "closing");
+    if (closing && !leftPlan) {
+      leftPlan = true;
+      await realSet(items);
+      await leavePartialImport(env);
+      fillSessionWhilePlansRemain(env);
+      return;
+    }
+    return realSet(items);
+  };
+  const result = await handler({
+    namespace: NAMESPACE, requestId: "send", type: Command.ARCHIVE_TABS,
+    source: { windowId: 1, tabId: 1, hostname: null }, mode: "all",
+  }, popup);
+  assert.equal(result.saved, 1);
+  const stored = env.api.storage.session.data.get(resultKey(1));
+  assert.equal(stored.requestId, "send");
+  assert.equal(stored.inProgress, undefined);
+  assert.equal(env.api.storage.session.data.get("import:old-imp").status, "expired");
 });

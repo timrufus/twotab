@@ -1,6 +1,6 @@
 import { ARCHIVE_PATH, ArchiveMode, Command, NAMESPACE } from "../shared/messages.js";
 import { getHostname } from "../shared/urls.js";
-import { SelectionProblem, selectTabs } from "../shared/selection.js";
+import { selectTabs } from "../shared/selection.js";
 import { createArchiveStore } from "./archive-store.js";
 import { createArchiveTabs } from "./archive-tabs.js";
 import { createRestoreTabs } from "./restore-tabs.js";
@@ -11,7 +11,16 @@ import { CommandError } from "./errors.js";
 
 export { CommandError };
 
-const MAX_IMPORT_TEXT = 20 * 1024 * 1024;
+// Upper bound on import text. It is above the 10 MB storage.local quota on purpose: a pretty-printed
+// backup of a full archive is larger than the archive itself and must still be accepted.
+const MAX_IMPORT_TEXT = 32 * 1024 * 1024;
+
+function checkImportText(text, unreadable) {
+  if (typeof text !== "string") throw new CommandError("INVALID_REQUEST", unreadable);
+  if (text.length > MAX_IMPORT_TEXT) {
+    throw new CommandError("IMPORT_TOO_LARGE", "The import exceeds 32 MB. Split the data into smaller parts.");
+  }
+}
 
 const reopenMenu = () => new CommandError(
   "SOURCE_CHANGED",
@@ -65,12 +74,8 @@ export async function collectTabs(api, source, mode) {
   const result = selectTabs({
     mode, sourceTabId: source.tabId, hostname: source.hostname, windowId: source.windowId, tabs,
   });
-  if (!result.ok) {
-    if (result.problem === SelectionProblem.INVALID_MODE) {
-      throw new CommandError("INVALID_MODE", "Unknown tab archiving mode.");
-    }
-    throw reopenMenu();
-  }
+  // The mode is already checked by validateSource; any other problem means the source changed.
+  if (!result.ok) throw reopenMenu();
   if (result.tabs.length === 0) throw new CommandError("NO_TABS", "No eligible tabs.");
   return result.tabs;
 }
@@ -82,7 +87,8 @@ export function createCommandHandler(api, { store = createArchiveStore(api) } = 
     await validateWindow(api, windowId);
     const url = api.runtime.getURL(ARCHIVE_PATH);
     const tabs = await api.tabs.query({ windowId });
-    const existing = tabs.find((tab) => tab.url?.split(/[?#]/, 1)[0] === url);
+    // A tab that is still loading has its address only in pendingUrl.
+    const existing = tabs.find((tab) => (tab.pendingUrl || tab.url)?.split(/[?#]/, 1)[0] === url);
     const tab = existing
       ? await api.tabs.update(existing.id, { active: true })
       : await api.tabs.create({ windowId, url, active: true });
@@ -135,13 +141,12 @@ export function createCommandHandler(api, { store = createArchiveStore(api) } = 
   }
 
   // The worker parses the text again instead of trusting the page's preview. A repeated request
-  // with the same requestId resumes the planned batch and does not parse the text again.
+  // with the same requestId and text resumes the planned batch.
   function importOneTab(message) {
-    if (typeof message.text !== "string" || message.text.length > MAX_IMPORT_TEXT) {
-      throw new CommandError("INVALID_REQUEST", "Could not read the import text.");
-    }
+    checkImportText(message.text, "Could not read the import text.");
     return importCollections({
       requestId: message.requestId,
+      text: message.text,
       buildDrafts() {
         const { collections } = parseOneTab(message.text);
         if (collections.length === 0) throw new CommandError("NOTHING_TO_IMPORT", "The text contains no links to import.");
@@ -162,13 +167,12 @@ export function createCommandHandler(api, { store = createArchiveStore(api) } = 
   }
 
   // The worker checks the file again instead of trusting the page's preview. An invalid file or an
-  // unsupported version writes nothing. A repeated requestId resumes the planned batch.
+  // unsupported version writes nothing. A repeated requestId with the same file resumes the planned batch.
   function restoreBackup(message) {
-    if (typeof message.text !== "string" || message.text.length > MAX_IMPORT_TEXT) {
-      throw new CommandError("INVALID_REQUEST", "Could not read the backup file.");
-    }
+    checkImportText(message.text, "Could not read the backup file.");
     return importBackup({
       requestId: message.requestId,
+      text: message.text,
       readBackup() {
         const parsed = parseBackup(message.text);
         if (!parsed.ok) throw new CommandError("INVALID_BACKUP", parsed.message);
@@ -190,6 +194,9 @@ export function createCommandHandler(api, { store = createArchiveStore(api) } = 
     }
 
     switch (message.type) {
+      // Any message starts a stopped worker, which marks commands it left unfinished as interrupted.
+      case Command.WAKE:
+        return null;
       case Command.OPEN_ARCHIVE:
         return openArchiveOnce(message.source?.windowId);
       case Command.ARCHIVE_TABS:

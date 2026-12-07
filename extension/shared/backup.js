@@ -1,6 +1,6 @@
 // Backup file format of the archive. Pure: used by the archive page for the preview and again by the
 // worker for the confirmed import, so both see the same result.
-import { SCHEMA_VERSION, collectionKey } from "./archive-format.js";
+import { SCHEMA_VERSION, collectionKey, isTimestamp } from "./archive-format.js";
 import { getHostname } from "./urls.js";
 
 export const BACKUP_FORMAT = "twotab-archive";
@@ -59,7 +59,7 @@ function checkItem(item, index, itemIndex) {
 
 function checkCollection(value, index) {
   if (!value || typeof value !== "object" || Array.isArray(value) || !isId(value.id)
-    || !Number.isFinite(value.createdAt) || !Array.isArray(value.items) || value.items.length === 0) {
+    || !isTimestamp(value.createdAt) || !Array.isArray(value.items) || value.items.length === 0) {
     return fail(BackupProblem.INVALID_STRUCTURE, `Invalid collection format: ${where(index)}.`);
   }
   const itemIds = new Set();

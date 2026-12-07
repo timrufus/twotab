@@ -129,3 +129,18 @@ test("the worker snapshots only the source window and reports an empty selection
   assert.equal(f.changes.length, 0);
   assert.equal(f.api.storage.local.data.size, 0);
 });
+
+test("an archive page that is still loading is reused instead of opening a second one", async () => {
+  const f = fixture();
+  f.tabs.push({ id: 30, windowId: 1, url: "", pendingUrl: f.api.runtime.getURL("archive/index.html") });
+  const result = await f.handle(f.request(), f.sender);
+  assert.equal(result.tabId, 30);
+  assert.deepEqual(f.changes.map(({ type, id }) => ({ type, id })), [{ type: "update", id: 30 }]);
+});
+
+test("a wake-up message does nothing and answers", async () => {
+  const f = fixture();
+  assert.equal(await f.handle({ namespace: NAMESPACE, requestId: "w", type: Command.WAKE }, f.sender), null);
+  assert.deepEqual(f.changes, []);
+  await assert.rejects(f.handle({ namespace: NAMESPACE, requestId: "u", type: "nope" }, f.sender), { code: "UNKNOWN_COMMAND" });
+});

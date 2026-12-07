@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { createCommandHandler } from "../extension/background/commands.js";
 import { collectionKey, readArchive } from "../extension/shared/archive-format.js";
 import { Command, NAMESPACE } from "../extension/shared/messages.js";
+import { formatRestoreResult } from "../extension/shared/results.js";
 import { createBrowser, deferred } from "./helpers/browser.js";
 
 const ARCHIVE_URL = "chrome-extension://test/archive/index.html";
@@ -135,6 +136,35 @@ test("an opening interrupted by a worker restart is not resumed", async () => {
   assert.equal((await f.restore({ collectionId: "c" })).opened, 5, "a new click works");
 });
 
+test("nothing is opened when the request record cannot be stored, so a redelivery cannot open links twice", async () => {
+  const f = await setup();
+  f.api.storage.session.beforeSet = async () => { throw new Error("Resource::kQuotaBytes quota exceeded"); };
+  await assert.rejects(f.restore({ collectionId: "c" }, { requestId: "same" }), { code: "STATE_FAILED" });
+  await assert.rejects(f.restore({ collectionId: "c" }, { requestId: "same" }), { code: "STATE_FAILED" });
+  assert.equal(f.window(1).length, 3);
+  f.api.storage.session.beforeSet = null;
+  assert.equal((await f.restore({ collectionId: "c" }, { requestId: "same" })).opened, 5);
+});
+
+test("a full session storage compacts finished restore results instead of blocking later commands", async () => {
+  const f = await setup();
+  f.state.failCreate.add("https://pin1.example/");
+  const first = await f.restore({ collectionId: "c" }, { requestId: "old" });
+  assert.equal(first.notOpened.length, 1);
+  f.state.failCreate.clear();
+  // Storage stays full until the old result gives up its list of unopened links.
+  f.api.storage.session.beforeSet = async (items) => {
+    const old = f.api.storage.session.data.get("restore:old");
+    if (old?.result.notOpened.length && !("restore:old" in items)) throw new Error("Resource::kQuotaBytes quota exceeded");
+  };
+  assert.equal((await f.restore({ collectionId: "c" }, { requestId: "new" })).opened, 5);
+  const replay = await f.restore({ collectionId: "c" }, { requestId: "old" });
+  assert.deepEqual(replay.notOpened, []);
+  assert.equal(replay.notOpenedCount, 1);
+  assert.equal(formatRestoreResult(replay), "Opened 4 of 5. Not opened: 1.");
+  assert.equal(f.window(1).length, 3 + 4 + 5, "the replay opens nothing");
+});
+
 test("missing, deleted and damaged targets are reported", async () => {
   const f = await setup({ collections: [COLLECTION, { ...COLLECTION, id: "bad", items: [item("x", "file:///etc/passwd")] }] });
   await assert.rejects(f.restore({ collectionId: "nope" }), { code: "NOT_FOUND" });
@@ -182,14 +212,12 @@ test("two windows deleting different links of one collection at the same time bo
   assert.deepEqual(f.stored()[0].items.map((entry) => entry.id), ["c:1", "c:2", "c:3"]);
 });
 
-test("records survive reopening the page: reading never writes", async () => {
+test("opening a collection keeps it in the archive", async () => {
   const f = await setup();
-  await f.restore({ collectionId: "c" });
   const before = JSON.stringify([...f.api.storage.local.data]);
-  readArchive(await f.api.storage.local.get(null));
-  readArchive(await f.api.storage.local.get(null));
+  await f.restore({ collectionId: "c" });
+  await f.restore({ collectionId: "c", itemId: "c:0" });
   assert.equal(JSON.stringify([...f.api.storage.local.data]), before);
-  assert.equal(f.stored()[0].items.length, 5);
 });
 
 test("a storage failure while deleting is reported and the next deletion works", async () => {

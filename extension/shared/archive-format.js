@@ -7,6 +7,10 @@ export const isCollectionKey = (key) => typeof key === "string" && key.startsWit
 
 const isNonEmptyString = (value) => typeof value === "string" && value.length > 0;
 
+// Largest absolute time value a JS Date accepts; anything beyond makes toISOString() throw.
+const MAX_TIME = 8.64e15;
+export const isTimestamp = (value) => Number.isFinite(value) && Math.abs(value) <= MAX_TIME;
+
 function isValidItem(item) {
   return Boolean(item) && typeof item === "object"
     && isNonEmptyString(item.id)
@@ -23,7 +27,7 @@ export function validateCollection(value, key = null) {
   if (!value || typeof value !== "object") return null;
   if (value.schemaVersion !== SCHEMA_VERSION) return null;
   if (!isNonEmptyString(value.id) || (key !== null && key !== collectionKey(value.id))) return null;
-  if (!Number.isFinite(value.createdAt) || !Number.isFinite(value.sortOrder)) return null;
+  if (!isTimestamp(value.createdAt) || !Number.isFinite(value.sortOrder)) return null;
   if (!Array.isArray(value.items) || value.items.length === 0 || !value.items.every(isValidItem)) return null;
   if (new Set(value.items.map((item) => item.id)).size !== value.items.length) return null;
   return value;

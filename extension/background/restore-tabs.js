@@ -1,7 +1,7 @@
 import { getHostname } from "../shared/urls.js";
 import { CommandError } from "./errors.js";
+import { compactRestoreResult, RESTORE_PREFIX, writeWithSpace } from "./session-space.js";
 
-const RESTORE_PREFIX = "restore:";
 const restoreKey = (requestId) => `${RESTORE_PREFIX}${requestId}`;
 
 const busy = () => new CommandError("RESTORE_BUSY",
@@ -59,8 +59,15 @@ export function createRestoreTabs(api, { store, validateWindow }) {
     const items = single ? collection.items.filter((item) => item.id === itemId) : collection.items;
     if (items.length === 0) throw new CommandError("NOT_FOUND", "Link not found — it may have already been deleted.");
 
+    const key = restoreKey(requestId);
     const record = { requestId, collectionId, windowId, total: items.length, status: "opening" };
-    await session.set({ [restoreKey(requestId)]: record }).catch(() => {});
+    // Without this record a repeated delivery would open every link again, so nothing is opened.
+    try {
+      await writeWithSpace(session, () => session.set({ [key]: record }));
+    } catch {
+      throw new CommandError("STATE_FAILED", "Could not start opening tabs: the browser’s session storage is unavailable. "
+        + "No tabs were opened.");
+    }
 
     const result = { requestId, collectionId, total: items.length, opened: 0, notOpened: [], windowGone: false };
     for (let index = 0; index < items.length; index++) {
@@ -78,7 +85,11 @@ export function createRestoreTabs(api, { store, validateWindow }) {
         result.notOpened.push({ title: item.title, url: item.url });
       }
     }
-    await session.set({ [restoreKey(requestId)]: { ...record, status: "done", result } }).catch(() => {});
+    // If even the compact result cannot be stored, the record stays "opening": a repeated delivery
+    // is refused as busy (and as interrupted after a worker restart) but never opens links again.
+    await writeWithSpace(session, () => session.set({ [key]: { ...record, status: "done", result } }))
+      .catch(() => session.set({ [key]: { ...record, status: "done", result: compactRestoreResult(result) } }))
+      .catch(() => {});
     return result;
   }
 

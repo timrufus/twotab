@@ -22,7 +22,8 @@ export function downloadBackup(doc, backup, urls = URL) {
   doc.body.append(link);
   link.click();
   link.remove();
-  setTimeout(() => urls.revokeObjectURL(href), 0);
+  // Revoking right away can cancel a download that has not started yet.
+  setTimeout(() => urls.revokeObjectURL(href), 60_000);
 }
 
 /** Wires the export button. `request()` resolves to the backup object, `save(backup)` stores it. */
@@ -71,10 +72,14 @@ export function describeBackup(text, archive) {
   };
 }
 
+// Conflicting IDs of a finished import may have been dropped to free storage.session; their number is kept.
+const conflictCount = (result) => (result?.conflictCount ?? 0) + (result?.conflicts?.length ?? 0);
+
 export function formatBackupResult(result) {
   if (!result || typeof result !== "object") return "";
-  const tail = `Already in the archive: ${result.skipped}. ID conflicts: ${result.conflicts.length}`
-    + (result.conflicts.length ? " — Existing collections were not changed." : ".");
+  const conflicts = conflictCount(result);
+  const tail = `Already in the archive: ${result.skipped}. ID conflicts: ${conflicts}`
+    + (conflicts ? " — Existing collections were not changed." : ".");
   if (result.complete) return `Added collections: ${result.added}. ${tail}`;
   const added = Number.isInteger(result.added) ? result.added : "unknown";
   return `${result.error?.message ?? "Import incomplete."} Added collections: ${added} of ${result.planned}. ${tail} `
@@ -131,8 +136,8 @@ export function attachBackupForm(doc, elements, { send, readFile, getArchive, ne
     file.disabled = false;
     if (outcome.complete) {
       result.textContent = formatBackupResult(outcome);
-      result.dataset.kind = outcome.conflicts.length ? "error" : "info";
-      showConflicts(outcome.conflicts);
+      result.dataset.kind = conflictCount(outcome) ? "error" : "info";
+      showConflicts(outcome.conflicts ?? []);
       state.requestId = null;
       state.text = "";
       state.canImport = false;
@@ -153,10 +158,17 @@ export function attachBackupForm(doc, elements, { send, readFile, getArchive, ne
     retry.hidden = true;
     result.textContent = "";
     const chosen = file.files?.[0];
+    let text = "";
+    let failed = false;
     try {
-      state.text = chosen ? await readFile(chosen) : "";
+      text = chosen ? await readFile(chosen) : "";
     } catch {
-      state.text = "";
+      failed = true;
+    }
+    // A file chosen while this one was still being read wins.
+    if (file.files?.[0] !== chosen) return;
+    state.text = text;
+    if (failed) {
       result.textContent = "Could not read the file.";
       result.dataset.kind = "error";
     }

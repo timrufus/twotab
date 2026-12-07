@@ -21,6 +21,9 @@ export function formatResult(result) {
   return parts.join(" ");
 }
 
+// A send command still running: saving the collection or closing tabs.
+export const isUnfinished = (result) => Boolean(result?.pending || result?.inProgress);
+
 // "error" when something did not go as asked and the user should look; "info" otherwise.
 export function resultKind(result) {
   if (!result || typeof result !== "object") return "info";
@@ -40,16 +43,19 @@ export function plural(count, [one, many]) {
 }
 
 // Text for the result of opening a link or a whole collection from the archive page.
+// Unopened links of a restore result; a result compacted to free storage keeps only their number.
+export const notOpenedCount = (result) => (result?.notOpenedCount ?? 0) + (result?.notOpened?.length ?? 0);
+
 export function formatRestoreResult(result) {
   if (!result || typeof result !== "object") return "";
   if (result.error) return result.error.message || "Could not open the links.";
   if (result.interrupted) return "Opening the collection was interrupted. Tabs already opened will not be opened again.";
   const parts = [`Opened ${result.opened} of ${result.total}.`];
   if (result.windowGone) parts.push("The archive window was closed. Opening stopped.");
-  if (result.notOpened?.length) parts.push(`Not opened: ${result.notOpened.length}.`);
+  if (notOpenedCount(result)) parts.push(`Not opened: ${notOpenedCount(result)}.`);
   return parts.join(" ");
 }
 
 export const restoreResultKind = (result) => (
-  result && (result.error || result.interrupted || result.windowGone || result.notOpened?.length) ? "error" : "info"
+  result && (result.error || result.interrupted || result.windowGone || notOpenedCount(result)) ? "error" : "info"
 );

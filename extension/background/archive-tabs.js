@@ -1,6 +1,7 @@
 import { ArchiveMode, resultKey } from "../shared/messages.js";
 import { isQuotaError } from "./archive-store.js";
 import { CommandError } from "./errors.js";
+import { writeWithSpace } from "./session-space.js";
 
 const REQUEST_PREFIX = "request:";
 const requestKey = (requestId) => `${REQUEST_PREFIX}${requestId}`;
@@ -68,14 +69,28 @@ export function createArchiveTabs(api, { store, collectTabs, openArchive }) {
     if (Object.keys(updates).length) await session.set(updates);
   })().catch((error) => console.error("TwoTab could not recover interrupted commands:", error));
 
-  const writeState = (record, result) => session.set({
+  // Leftover session records must not leave a command stuck in progress: on a full storage.session
+  // space is released and the write is tried once more.
+  const writeState = (record, result) => writeWithSpace(session, () => session.set({
     [requestKey(record.requestId)]: record,
     [resultKey(record.windowId)]: result,
-  });
+  }));
+
+  // If the final state cannot be stored together with the window result, the terminal request
+  // record is stored on its own, so a repeated delivery gets the real answer instead of "busy" or
+  // "interrupted". The in-progress window result is dropped rather than left showing progress forever.
+  async function writeFinal(record, result) {
+    try {
+      await writeState(record, result);
+    } catch {
+      await session.remove(resultKey(record.windowId)).catch(() => {});
+      await writeWithSpace(session, () => session.set({ [requestKey(record.requestId)]: record })).catch(() => {});
+    }
+  }
 
   async function fail(record, error) {
     const result = { requestId: record.requestId, windowId: record.windowId, error: { code: error.code, message: error.message } };
-    await writeState({ ...record, status: "failed", result }, result).catch(() => {});
+    await writeFinal({ ...record, status: "failed", result }, result);
     throw error;
   }
 
@@ -84,7 +99,7 @@ export function createArchiveTabs(api, { store, collectTabs, openArchive }) {
       requestId: record.requestId, windowId: record.windowId, collectionId: record.collectionId,
       saved: record.count, closed: 0, changed: 0, gone: 0, failed: 0, ...fields,
     };
-    await writeState({ ...record, status: "done", result }, result).catch(() => {});
+    await writeFinal({ ...record, status: "done", result }, result);
     return result;
   }
 
@@ -94,8 +109,9 @@ export function createArchiveTabs(api, { store, collectTabs, openArchive }) {
       requestId, windowId: source.windowId, mode, count: tabs.length,
       collectionId: crypto.randomUUID(), createdAt: Date.now(), status: "saving",
     };
+    // The pending window result lets a popup opened while the collection is saving follow the command.
     try {
-      await session.set({ [requestKey(requestId)]: record });
+      await writeState(record, { requestId, windowId: record.windowId, pending: true });
     } catch {
       throw new CommandError("STATE_FAILED", "Could not start the command. Tabs were left open.");
     }

@@ -42,6 +42,17 @@ export function buildCollection({ id, createdAt, sortOrder, tabs }) {
   };
 }
 
+// A backup collection as written on import: its own ID, content and creation time, a new sortOrder.
+export function backupCollection(collection, sortOrder) {
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    id: collection.id,
+    createdAt: collection.createdAt,
+    sortOrder,
+    items: collection.items.map(({ id, title, url, pinned }) => ({ id, title, url, pinned })),
+  };
+}
+
 const unreadable = () => new CommandError("COLLECTION_UNREADABLE",
   "The collection is corrupted or uses an unknown version. It has not been changed.");
 
@@ -49,7 +60,6 @@ export function createArchiveStore(api, enqueue = createQueue()) {
   const local = api.storage.local;
 
   return {
-    enqueue,
 
     // One collection is written with a single set() under its own key, so writes from
     // different windows never overwrite each other. The ID is assigned by the caller in advance;
@@ -94,6 +104,7 @@ export function createArchiveStore(api, enqueue = createQueue()) {
 
     // Plans a backup import in one queue step: collections missing from the archive get the next
     // sortOrder values (first one on top), identical ones are skipped, taken IDs are conflicts.
+    // Returns only IDs and sortOrder values of the missing ones; see backupCollection.
     // The range is reserved like reserveSortOrders, so later collections land above the batch.
     planBackup(incoming) {
       return enqueue(async () => {
@@ -101,14 +112,8 @@ export function createArchiveStore(api, enqueue = createQueue()) {
         const { missing, same, conflicts } = classifyBackup(incoming, readArchive(items));
         const base = nextSortOrder(items);
         if (missing.length) await local.set({ [SORT_ORDER_FLOOR_KEY]: base + missing.length - 1 });
-        const collections = missing.map((collection, index) => ({
-          schemaVersion: SCHEMA_VERSION,
-          id: collection.id,
-          createdAt: collection.createdAt,
-          sortOrder: base + missing.length - 1 - index,
-          items: collection.items.map(({ id, title, url, pinned }) => ({ id, title, url, pinned })),
-        }));
-        return { collections, skipped: same.length, conflicts: conflicts.map((collection) => collection.id) };
+        const planned = missing.map((collection, index) => ({ id: collection.id, sortOrder: base + missing.length - 1 - index }));
+        return { planned, skipped: same.length, conflicts: conflicts.map((collection) => collection.id) };
       });
     },
 
@@ -126,12 +131,6 @@ export function createArchiveStore(api, enqueue = createQueue()) {
         else conflicts.push(collection.id);
       }
       return { present, conflicts };
-    },
-
-    // Number of the given collection IDs that are present in storage.
-    async countExisting(ids) {
-      const items = await local.get(ids.map(collectionKey));
-      return ids.filter((id) => items[collectionKey(id)] !== undefined).length;
     },
 
     async hasCollection(id) {

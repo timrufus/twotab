@@ -247,7 +247,7 @@ test("a worker stopped after saving: the collection stays, nothing resumes, the 
     return undefined;
   };
   const message = f.request(ArchiveMode.ALL);
-  f.handle(message);
+  f.handle(message).catch(() => {}); // the old worker never finishes
   await stop.promise;
   f.state.beforeRemove = null;
   assert.equal(f.collections().length, 1);
@@ -272,7 +272,7 @@ test("a worker stopped before the write finished reports that nothing was saved"
   const f = setup();
   const reached = deferred();
   f.api.storage.local.beforeSet = () => new Promise(() => reached.resolve());
-  f.handle(f.request(ArchiveMode.ALL));
+  f.handle(f.request(ArchiveMode.ALL)).catch(() => {}); // the old worker never finishes
   await reached.promise;
   f.api.storage.local.beforeSet = null;
 
@@ -312,4 +312,44 @@ test("result texts distinguish saved, closed and skipped tabs", () => {
   );
   assert.equal(resultKind({ saved: 2, closed: 2, changed: 0, gone: 0, failed: 0 }), "info");
   assert.equal(resultKind({ error: { message: "x" } }), "error");
+});
+
+test("a final status that cannot be stored drops the in-progress result instead of leaving it stuck", async () => {
+  const f = setup();
+  f.api.storage.session.beforeSet = async (items) => {
+    if (Object.values(items).some((record) => record?.status === "done")) throw new Error("storage write failed");
+  };
+  const result = await f.handle(f.request(ArchiveMode.ALL));
+  assert.equal(result.saved, 4);
+  assert.equal(f.lastResult(1), undefined);
+});
+
+test("a final status stored without the window result still answers a repeated delivery, even after a restart", async () => {
+  const f = setup();
+  f.api.storage.session.beforeSet = async (items) => {
+    if (resultKey(1) in items && Object.values(items).some((record) => record?.status === "done")) {
+      throw new Error("storage write failed");
+    }
+  };
+  const message = f.request(ArchiveMode.ALL);
+  const result = await f.handle(message);
+  assert.equal(f.lastResult(1), undefined);
+  assert.deepEqual(await f.handle(message), result, "not reported as busy");
+  assert.deepEqual(await f.handle(message, createCommandHandler(f.api)), result, "not reported as interrupted");
+  assert.equal(f.collections().length, 1);
+});
+
+test("a pending result is stored as soon as the command starts, so a reopened popup can follow it", async () => {
+  const f = setup();
+  const reached = deferred();
+  const release = deferred();
+  f.api.storage.local.beforeSet = () => { reached.resolve(); return release.promise; };
+  const running = f.handle(f.request(ArchiveMode.ALL));
+  await reached.promise;
+  assert.equal(f.lastResult(1).pending, true);
+  assert.equal(formatResult(f.lastResult(1)), "Saving tabs…");
+  release.resolve();
+  f.api.storage.local.beforeSet = null;
+  const result = await running;
+  assert.deepEqual(f.lastResult(1), result);
 });

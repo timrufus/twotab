@@ -1,5 +1,5 @@
-import { resultKey } from "../shared/messages.js";
-import { showResult } from "../shared/results.js";
+import { resultKey, wakeWorker } from "../shared/messages.js";
+import { isUnfinished, notOpenedCount, showResult } from "../shared/results.js";
 import { deleteEntry, exportArchive, formatUsage, importBackup, importOneTab, loadArchive, restore, storageUsage, watchArchive } from "./controller.js";
 import { attachImportForm } from "./onetab-form.js";
 import { attachBackupForm, attachExport, downloadBackup } from "./backup-form.js";
@@ -15,7 +15,7 @@ const handlers = {
   async openItem(collection, item) {
     try {
       const result = await restore(chrome, collection.id, item.id);
-      if (result.notOpened.length || result.windowGone) {
+      if (notOpenedCount(result) || result.windowGone) {
         showResult(status, { error: { message: `Could not open link: ${displayTitle(item)}` } });
       }
     } catch (error) {
@@ -77,8 +77,12 @@ async function reload() {
       } catch {
         state.readError = true;
       }
-      render();
-      backupForm.refresh();
+      try {
+        render();
+        backupForm.refresh();
+      } catch (error) {
+        showResult(status, { error: { message: `Could not display the archive: ${error.message}` } });
+      }
       const bytes = await storageUsage(chrome).catch(() => null);
       usage.textContent = bytes ? formatUsage(bytes) : "";
     } while (reloadRequested);
@@ -125,11 +129,31 @@ const tab = await chrome.tabs.getCurrent().catch(() => null);
 if (tab && Number.isInteger(tab.windowId)) {
   const key = resultKey(tab.windowId);
   let changed = false;
+  let shown = null;
+  let wakes = 0;
+  const show = (result) => {
+    if (result?.requestId !== shown?.requestId) wakes = 0;
+    shown = result;
+    showResult(status, result);
+  };
   chrome.storage.session.onChanged.addListener((changes) => {
-    if (!(key in changes)) return;
+    // The popup removes the key once it has shown the result; this page keeps showing it.
+    if (!(key in changes) || changes[key].newValue === undefined) return;
     changed = true;
-    showResult(status, changes[key].newValue);
+    show(changes[key].newValue);
   });
   const stored = (await chrome.storage.session.get(key).catch(() => ({})))[key];
-  if (!changed) showResult(status, stored);
+  if (!changed) show(stored);
+  // The worker can be stopped at any point while it saves or closes tabs. While a result here is still in
+  // progress, wake it now and then, so a stopped command is marked interrupted instead of hanging.
+  // The number of wakes is limited, so a live worker is not kept running by this page forever.
+  const WAKE_INTERVAL_MS = 30_000;
+  const MAX_WAKES = 10;
+  const wake = () => {
+    if (!isUnfinished(shown) || wakes >= MAX_WAKES) return;
+    wakes++;
+    wakeWorker(chrome);
+  };
+  wake();
+  setInterval(wake, WAKE_INTERVAL_MS);
 }

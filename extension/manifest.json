@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "TwoTab — Tab archive",
   "version": "0.1.0",
-  "description": "A local tab archive for Brave and Chrome. Initial project version.",
+  "description": "A local tab archive for Brave and Chrome.",
   "minimum_chrome_version": "114",
   "permissions": ["tabs", "storage"],
   "incognito": "not_allowed",

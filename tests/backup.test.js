@@ -119,6 +119,33 @@ test("repeating the import of the same backup creates no duplicates and does not
   assert.match(formatBackupResult(again), /ID conflicts: 1 — Existing collections were not changed/);
 });
 
+test("full session storage drops conflict IDs of finished imports; a repeated delivery keeps the counts", async () => {
+  const env = await setup({ existing: [A, B] });
+  const backup = await env.exportArchive();
+  await env.send(Command.DELETE, { collectionId: "a", itemId: "a:1" });
+  const first = await env.importBackup(backup, { requestId: "done-imp" });
+  assert.deepEqual(first.conflicts, ["a"]);
+
+  // storage.session refuses new data while a finished import still holds its conflict list.
+  const session = env.api.storage.session;
+  session.beforeSet = (items) => {
+    const heavy = [...session.data.values()].some((record) => record?.status === "done" && record.result?.conflicts?.length);
+    const compacting = Object.values(items).every((record) => record?.status === "done" && record.result?.conflictCount);
+    if (heavy && !compacting) throw new Error("QUOTA_BYTES quota exceeded");
+  };
+  const fresh = await env.importBackup(buildBackup({ collections: [C] }), { requestId: "new-imp" });
+  assert.equal(fresh.complete, true);
+  assert.equal(fresh.added, 1);
+  session.beforeSet = null;
+
+  const replay = await env.importBackup(backup, { requestId: "done-imp" });
+  assert.deepEqual(replay.conflicts, []);
+  assert.equal(replay.conflictCount, 1);
+  assert.equal(replay.added, first.added);
+  assert.equal(replay.skipped, first.skipped);
+  assert.match(formatBackupResult(replay), /ID conflicts: 1 — Existing collections were not changed/);
+});
+
 test("comparison ignores the local sortOrder; missing collections go above existing ones in file order", async () => {
   const env = await setup({ existing: [{ ...B, sortOrder: 40 }] });
   const backup = buildBackup({ collections: [A, B, C] });
@@ -189,10 +216,11 @@ test("partial failure reports actual results; the same request resumes with the 
   assert.equal(first.planned, 3);
   assert.equal(first.error.code, "STORAGE_FULL");
   assert.match(formatBackupResult(first), /Added collections: 1 of 3/);
-  const planned = env.api.storage.session.data.get("import:imp").collections.map((c) => [c.id, c.sortOrder]);
+  const planned = env.api.storage.session.data.get("import:imp").planned.map((c) => [c.id, c.sortOrder]);
 
   env.api.storage.local.beforeSet = null;
-  const second = await env.importBackup("ignored on resume", { requestId: "imp" });
+  await assert.rejects(env.importBackup(buildBackup({ collections: [A, B] }), { requestId: "imp" }), { code: "IMPORT_CHANGED" });
+  const second = await env.importBackup(backup, { requestId: "imp" });
   assert.equal(second.complete, true);
   assert.equal(second.added, 3);
   assert.deepEqual(env.stored().map((c) => [c.id, c.sortOrder]), [...planned, ["old", 5]]);
@@ -339,4 +367,85 @@ test("export button saves the file and shows the result, including an incomplete
   assert.equal(status.textContent, "Could not connect to the extension.");
   assert.equal(saved.length, 2);
   assert.equal(button.disabled, false);
+});
+
+test("dates a JS Date cannot represent are rejected in files and reported as unreadable in storage", async () => {
+  for (const createdAt of [1e300, 8.64e15 + 1, -8.64e15 - 1]) {
+    const backup = buildBackup({ collections: [A] });
+    backup.collections[0].createdAt = createdAt;
+    const parsed = parseBackup(JSON.stringify(backup));
+    assert.equal(parsed.ok, false, String(createdAt));
+    assert.equal(parsed.problem, BackupProblem.INVALID_STRUCTURE);
+  }
+  const edge = buildBackup({ collections: [A] });
+  edge.collections[0].createdAt = 8.64e15;
+  assert.equal(parseBackup(JSON.stringify(edge)).ok, true);
+
+  const env = await setup({ existing: [B], raw: { [collectionKey("a")]: { ...A, createdAt: 1e17 } } });
+  const before = env.snapshot();
+  const backup = await env.exportArchive();
+  assert.deepEqual(backup.collections.map((collection) => collection.id), ["b"]);
+  assert.equal(backup.skippedRecords, 1);
+  assert.deepEqual(env.snapshot(), before);
+});
+
+test("a collection with the same ID and item count but any different field is a conflict, not a duplicate", async () => {
+  const variants = {
+    title: { ...A, items: A.items.map((entry, index) => (index === 1 ? { ...entry, title: "other" } : entry)) },
+    url: { ...A, items: A.items.map((entry, index) => (index === 1 ? { ...entry, url: "https://other.example/" } : entry)) },
+    pinned: { ...A, items: A.items.map((entry, index) => (index === 0 ? { ...entry, pinned: false } : entry)) },
+    createdAt: { ...A, createdAt: A.createdAt + 1 },
+    order: { ...A, items: [A.items[1], A.items[0], A.items[2]] },
+  };
+  for (const [field, variant] of Object.entries(variants)) {
+    assert.deepEqual(classifyBackup([variant], { collections: [A] }).conflicts.map(({ id }) => id), ["a"], field);
+  }
+  assert.deepEqual(classifyBackup([{ ...A, sortOrder: 99 }], { collections: [A] }).same.map(({ id }) => id), ["a"]);
+
+  const env = await setup({ existing: [A] });
+  const before = env.snapshot();
+  const result = await env.importBackup(buildBackup({ collections: [variants.title] }));
+  assert.deepEqual(result.conflicts, ["a"]);
+  assert.equal(result.added, 0);
+  assert.deepEqual(env.snapshot(), before, "the stored collection is left unchanged");
+});
+
+test("backup form ignores a slow read of a file that was replaced, and reports an unreadable file", async () => {
+  const good = JSON.stringify(buildBackup({ collections: [A] }));
+  const slow = Promise.withResolvers();
+  const files = { good, slow: slow.promise };
+  const { elements, choose } = fakeForm({ files, send: async () => ({}) });
+  const first = choose("slow");
+  await choose("good");
+  slow.resolve("{");
+  await first;
+  await tick();
+  assert.match(elements.preview.textContent, /To add: 1/);
+  assert.equal(elements.confirm.disabled, false);
+
+  files.broken = Promise.reject(new Error("read failed"));
+  files.broken.catch(() => {});
+  await choose("broken");
+  assert.equal(elements.result.textContent, "Could not read the file.");
+  assert.equal(elements.result.dataset.kind, "error");
+  assert.equal(elements.confirm.disabled, true);
+});
+
+test("a backup of an archive larger than half the session storage imports into an empty profile", async () => {
+  const pad = "p".repeat(150);
+  const big = Array.from({ length: 300 }, (_, index) =>
+    stored(`big-${index}`, index + 1, Array.from({ length: 100 }, (__, link) =>
+      item(`big-${index}:${link}`, `https://big.example/${index}/${link}/${pad}`)), 111));
+  const source = await setup({ existing: big });
+  // Saved the same way as downloadBackup does.
+  const text = JSON.stringify(await source.exportArchive(), null, 2);
+  assert.ok(text.length > 6 * 1024 * 1024, "the file is larger than half of storage.session");
+
+  const target = await setup();
+  const result = await target.importBackup(text, { requestId: "restore" });
+  assert.equal(result.complete, true);
+  assert.equal(result.added, 300);
+  assert.equal(target.stored().length, 300);
+  const plan = [...target.api.storage.session.data.entries()].find(([key]) => key === "import:restore");
+  assert.ok(JSON.stringify(plan).length < 1024 * 1024, "the stored plan stays small");
 });

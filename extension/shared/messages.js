@@ -9,6 +9,7 @@ export const Command = Object.freeze({
   IMPORT_ONETAB: "import-onetab",
   EXPORT_ARCHIVE: "export-archive",
   IMPORT_BACKUP: "import-backup",
+  WAKE: "wake",
 });
 
 export const ArchiveMode = Object.freeze({
@@ -34,3 +35,9 @@ export function createArchivePageRequest(type, fields, requestId = crypto.random
 
 // Last command result per source window, kept in chrome.storage.session.
 export const resultKey = (windowId) => `result:${windowId}`;
+
+// Starts the worker if the browser stopped it, so a send command it left at "Closing tabs…"
+// is marked interrupted. Pages call it when they see a result still in progress.
+export const wakeWorker = (api) => Promise.resolve()
+  .then(() => api.runtime.sendMessage({ namespace: NAMESPACE, requestId: crypto.randomUUID(), type: Command.WAKE }))
+  .catch(() => {});

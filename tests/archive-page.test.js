@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { collectionKey, readArchive, validateCollection } from "../extension/shared/archive-format.js";
 import { countLabel, displayTitle, renderArchive } from "../extension/archive/view.js";
-import { deleteEntry, formatUsage, loadArchive, restore, watchArchive } from "../extension/archive/controller.js";
+import { deleteEntry, formatUsage, importBackup, importOneTab, loadArchive, restore, watchArchive } from "../extension/archive/controller.js";
 import { Command, NAMESPACE } from "../extension/shared/messages.js";
 import { formatRestoreResult, plural } from "../extension/shared/results.js";
 import { createStorageArea } from "./helpers/browser.js";
@@ -168,4 +168,29 @@ test("labels and result texts", () => {
   assert.equal(formatRestoreResult({ opened: 2, total: 2, notOpened: [] }), "Opened 2 of 2.");
   assert.match(formatRestoreResult({ opened: 1, total: 3, notOpened: [{}, {}], windowGone: true }), /The archive window was closed/);
   assert.match(formatRestoreResult({ interrupted: true }), /interrupted/);
+});
+
+test("imports send the text with the caller's requestId, so a retry resumes the same batch", async () => {
+  const sent = [];
+  const api = { runtime: { sendMessage: async (message) => { sent.push(message); return { ok: true, data: {} }; } } };
+  await importOneTab(api, "https://a.example/", "id-x");
+  await importOneTab(api, "https://a.example/", "id-x");
+  await importBackup(api, "{}", "id-y");
+  assert.deepEqual(sent.map(({ namespace, type, text, requestId }) => ({ namespace, type, text, requestId })), [
+    { namespace: NAMESPACE, type: Command.IMPORT_ONETAB, text: "https://a.example/", requestId: "id-x" },
+    { namespace: NAMESPACE, type: Command.IMPORT_ONETAB, text: "https://a.example/", requestId: "id-x" },
+    { namespace: NAMESPACE, type: Command.IMPORT_BACKUP, text: "{}", requestId: "id-y" },
+  ]);
+});
+
+test("loading the archive page never writes to storage, even with damaged records", async () => {
+  const local = createStorageArea();
+  await local.set({ [collectionKey("a")]: collection("a", 1, [item("a:0", "https://a.example/")]), [collectionKey("bad")]: { id: "bad" } });
+  const writes = [];
+  local.onChanged.addListener((changes) => writes.push(changes));
+  const result = await loadArchive({ storage: { local } });
+  await loadArchive({ storage: { local } });
+  assert.deepEqual(result.invalidKeys, [collectionKey("bad")]);
+  assert.equal(result.collections.length, 1);
+  assert.deepEqual(writes, []);
 });

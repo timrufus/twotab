@@ -41,7 +41,9 @@ export function attachImportForm(doc, elements, { send, newId = () => crypto.ran
       node.textContent = line;
       return node;
     }));
-    confirm.disabled = state.busy || !state.canImport;
+    // After a failed import only "Retry" may continue it; a new import of the same text would
+    // write the already imported collections again under fresh IDs.
+    confirm.disabled = state.busy || !state.canImport || state.requestId !== null;
   }
 
   async function run() {
@@ -79,7 +81,7 @@ export function attachImportForm(doc, elements, { send, newId = () => crypto.ran
     update();
   });
   confirm.addEventListener("click", () => {
-    if (state.busy || !state.canImport) return;
+    if (state.busy || !state.canImport || state.requestId !== null) return;
     state.requestId = newId();
     state.text = textarea.value;
     run();

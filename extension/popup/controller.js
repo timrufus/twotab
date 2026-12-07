@@ -1,8 +1,12 @@
 import { Command, createRequest, resultKey } from "../shared/messages.js";
+import { isUnfinished } from "../shared/results.js";
 import { getHostname } from "../shared/urls.js";
 import { isModeAvailable as isModeAvailableFor } from "../shared/selection.js";
 
 export class PopupError extends Error {}
+
+// The worker stopped or could not be reached before it answered; the command may still have run.
+export class ConnectionLostError extends PopupError {}
 
 // Captured once when the popup opens; later commands must act on this exact context.
 export async function captureSource(api) {
@@ -23,7 +27,7 @@ async function send(api, request) {
   try {
     response = await api.runtime.sendMessage(request);
   } catch {
-    throw new PopupError("Could not connect to the extension.");
+    throw new ConnectionLostError("Could not connect to the extension.");
   }
   if (!response?.ok) throw new PopupError(response?.error?.message || "Could not complete the command.");
   return response.data;
@@ -43,16 +47,22 @@ export async function forgetResult(api, windowId, requestId) {
 export async function takeLastResult(api, windowId) {
   const key = resultKey(windowId);
   const stored = (await api.storage.session.get(key))[key];
-  if (stored && !stored.inProgress) await api.storage.session.remove(key);
+  if (stored && !isUnfinished(stored)) await api.storage.session.remove(key);
   return stored ?? null;
 }
 
+// When no answer arrives, the stored result is kept: the restarted worker marks an unfinished
+// command as interrupted there, and the popup shows that instead of the connection error.
 export async function archiveTabs(api, source, mode) {
   const request = createRequest(Command.ARCHIVE_TABS, source, mode);
+  let answered = true;
   try {
     return await send(api, request);
+  } catch (error) {
+    if (error instanceof ConnectionLostError) answered = false;
+    throw error;
   } finally {
-    await forgetResult(api, source.windowId, request.requestId).catch(() => {});
+    if (answered) await forgetResult(api, source.windowId, request.requestId).catch(() => {});
   }
 }
 

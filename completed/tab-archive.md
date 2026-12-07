@@ -39,10 +39,12 @@ For the MVP, retain the standard `storage.local` quota of 10 MB in modern Chrome
 
 - `npm test` — unit and integration tests using the built-in node:test runner.
 - `npm run check` — check JavaScript syntax, manifest validity and declared entry points.
+- `npm run validate` — run both checks together.
+- `npm run e2e` — end-to-end testing in real Brave/Chromium; requires an installed browser and is not included in `validate`.
 
 ### Task 1: Extension scaffold and menu
 
-The scaffold is ready. Opening the archive is wired up; the three archiving commands are disabled until saving is implemented in Task 3. Source context validation is implemented in the worker and covered by tests. Launching in Brave remains a manual check.
+The scaffold is ready. Opening the archive is wired up; the three archiving commands were connected in Task 3. Source context validation is implemented in the worker and covered by tests. Launching in Brave remains a manual check.
 
 - [x] Create the manifest, a popup with three commands and a separate “Open archive” action, the archive page and the background service worker. Use an English interface.
 - [x] When the popup opens, capture the source window ID, active tab ID and displayed normalized hostname. Send them with the mode and `requestId` to the worker. Check that the source window still exists and is a regular, non-private window.
