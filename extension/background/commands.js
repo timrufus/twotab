@@ -1,14 +1,11 @@
 import { ARCHIVE_PATH, ArchiveMode, Command, NAMESPACE } from "../shared/messages.js";
 import { getHostname } from "../shared/urls.js";
 import { SelectionProblem, selectTabs } from "../shared/selection.js";
+import { createArchiveStore } from "./archive-store.js";
+import { createArchiveTabs } from "./archive-tabs.js";
+import { CommandError } from "./errors.js";
 
-export class CommandError extends Error {
-  constructor(code, message) {
-    super(message);
-    this.name = "CommandError";
-    this.code = code;
-  }
-}
+export { CommandError };
 
 const reopenMenu = () => new CommandError(
   "SOURCE_CHANGED",
@@ -72,7 +69,7 @@ export async function collectTabs(api, source, mode) {
   return result.tabs;
 }
 
-export function createCommandHandler(api) {
+export function createCommandHandler(api, { store = createArchiveStore(api) } = {}) {
   const openingArchives = new Map();
 
   async function openArchive(windowId) {
@@ -97,6 +94,8 @@ export function createCommandHandler(api) {
     }
   }
 
+  const archiveTabs = createArchiveTabs(api, { store, collectTabs, openArchive: openArchiveOnce });
+
   return async function handleCommand(message, sender) {
     if (sender?.id !== api.runtime.id || !sender.url?.startsWith(api.runtime.getURL(""))) {
       throw new CommandError("INVALID_SENDER", "This command is unavailable in this context.");
@@ -113,9 +112,7 @@ export function createCommandHandler(api) {
       case Command.OPEN_ARCHIVE:
         return openArchiveOnce(message.source?.windowId);
       case Command.ARCHIVE_TABS:
-        await collectTabs(api, message.source, message.mode);
-        // Enable the UI only after save-before-close is implemented and tested.
-        throw new CommandError("NOT_IMPLEMENTED", "Saving tabs is not available yet.");
+        return archiveTabs(message);
       default:
         throw new CommandError("UNKNOWN_COMMAND", "Unknown extension command.");
     }

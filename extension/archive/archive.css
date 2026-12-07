@@ -10,3 +10,4 @@
   .archive-header { gap: 12px; }
   .empty-state { margin-top: 32px; }
 }
+.archive .status { margin: 16px auto 0; max-width: 650px; text-align: center; }

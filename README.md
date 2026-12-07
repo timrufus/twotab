@@ -4,9 +4,13 @@ A local tab archive for desktop Brave on macOS and Chrome. Features and acceptan
 
 ## Current status
 
-A Manifest V3 extension scaffold in JavaScript and HTML/CSS, without a build step or external dependencies. Opening the archive from the extension menu works, including reusing a page in the source window. Command context validation, domain normalization and background messaging are in place. Private windows are disabled.
+A Manifest V3 extension using JavaScript and HTML/CSS, without a build step or external dependencies. Private windows are disabled.
 
-Saving and closing tabs, archive content, restoration, import and backup have not been implemented yet. The three menu commands send the captured context (window, active tab and displayed domain), mode and `requestId` to the worker. The worker validates the context, snapshots the source window and selects tabs using shared rules (`extension/shared/selection.js`). An empty selection returns “No eligible tabs”; otherwise it currently returns “Saving tabs is not available yet” without closing anything. The scaffold does not modify the local archive.
+Three archiving commands work in the menu. The popup captures the source window, active tab and displayed domain; the worker validates this context, selects tabs using shared rules (`extension/shared/selection.js`) and stores one collection under `collection:<id>` in `chrome.storage.local` (`schemaVersion`, `id`, `createdAt`, `sortOrder`, and items with `id`, `title`, `url`, `pinned`). Writes run through the worker’s shared queue. Tabs close only after saving succeeds. For “all” and “this domain”, the archive opens or becomes active in the source window before closing tabs. Each tab is checked again before closure: tabs that navigated, are loading or moved stay open. Write failure or insufficient storage closes nothing.
+
+Request statuses and the last result per window are kept in `chrome.storage.session`. Repeating a `requestId` does not create another collection. While a command runs, a second launch for that window is rejected. After a worker restart, unfinished commands are marked interrupted; closing does not resume. Results appear in the popup, on the archive page in that window and when the menu next opens if the popup closed earlier.
+
+The collection list on the archive page, restoration, import and backup have not been implemented yet.
 
 ## Development setup
 
@@ -52,12 +56,12 @@ tests/                        Tests using the built-in node:test runner
 tab-archive.md                Development and acceptance plan
 ```
 
-The UI sends commands to the worker with a captured source window. All future archive mutations run in the worker. Do not add tab closing until saving the entire collection successfully to `chrome.storage.local` is implemented and tested.
+The UI sends commands to the worker with a captured source window. All archive mutations run in the worker (`background/archive-store.js` handles the queue and writes; `background/archive-tabs.js` runs archiving commands). Result text lives in `shared/results.js`.
 
-Next: tab selection in Task 2, followed by saving and closing in Task 3. Mocked API tests do not replace manual acceptance testing in Brave.
+Next: persistent archive page and restoration (Task 4). Mocked API tests do not replace manual acceptance testing in Brave.
 
-## Scaffold validation
+## Validation
 
-On December 7, 2026, `npm run check` and all 11 `npm test` tests passed on Node.js 26.7.0. Installed Brave was identified as 158.1.100.58. An automated launch with a separate temporary profile exited before opening its debugging port; extension loading and the UI have not yet been checked in a real browser.
+On December 7, 2026, `npm run check` and all 57 `npm test` tests passed on Node.js 26.7.0. Installed Brave was identified as 158.1.100.58. Extension loading and the UI have not yet been checked in a real browser.
 
-For manual validation, load `extension/`, open the archive twice and confirm there is only one archive page in the source window. Another regular window should get its own page. The three archive commands should still be unavailable, with no errors in the popup or service worker. End-to-end saving can be checked after Task 3.
+For manual validation, load `extension/` and run the acceptance scenarios with fresh tabs: “Archive all tabs”, “all except this tab” and “this domain”. Saved collections are currently visible only in developer tools (`chrome.storage.local` on the service worker page); the archive list arrives in Task 4.

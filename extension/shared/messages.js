@@ -21,3 +21,6 @@ export function createRequest(type, source, mode) {
     ...(mode ? { mode } : {}),
   };
 }
+
+// Last command result per source window, kept in chrome.storage.session.
+export const resultKey = (windowId) => `result:${windowId}`;

@@ -6,6 +6,7 @@
     <title>Tab archive — TwoTab</title>
     <link rel="stylesheet" href="../shared/base.css">
     <link rel="stylesheet" href="archive.css">
+    <script type="module" src="archive.js"></script>
   </head>
   <body>
     <main class="archive">
@@ -17,8 +18,9 @@
         <span class="tab-symbol" aria-hidden="true"></span>
         <h1 id="archive-title">A home for your tabs</h1>
         <p class="muted">Your saved link collections will appear here.</p>
-        <p class="availability muted">Saving and restoring tabs are not available yet.</p>
+        <p class="availability muted">Collections are saved in the browser’s local storage. Browsing and restoring them will be available later.</p>
       </section>
+      <p id="status" class="status" role="status" aria-live="polite"></p>
     </main>
   </body>
 </html>

@@ -24,7 +24,8 @@ a { color: var(--accent); }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 .muted { color: var(--muted); }
 .brand { font-size: 22px; font-weight: 750; letter-spacing: -0.7px; }
-.status { min-height: 1.5em; color: var(--error); font-size: 13px; }
+.status { min-height: 1.5em; font-size: 13px; }
+.status[data-kind="error"] { color: var(--error); }
 
 @media (prefers-color-scheme: dark) {
   :root {

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { collectTabs, createCommandHandler, validateSource } from "../extension/background/commands.js";
 import { ArchiveMode, Command, NAMESPACE } from "../extension/shared/messages.js";
+import { createStorageArea } from "./helpers/browser.js";
 
 function fixture() {
   const changes = [];
@@ -9,6 +10,7 @@ function fixture() {
   const tabs = [{ id: 10, windowId: 1, url: "https://www.youtube.com/watch?v=1", status: "complete" }];
   const api = {
     runtime: { id: "test", getURL: (file) => `chrome-extension://test/${file}` },
+    storage: { local: createStorageArea(), session: createStorageArea() },
     windows: { get: async (id) => {
       const window = windows.find((item) => item.id === id);
       if (!window) throw new Error("Window not found");
@@ -78,6 +80,7 @@ test("private windows, private senders and foreign senders cannot issue commands
   f.windows[0].incognito = true;
   await assert.rejects(f.handle(f.request(), f.sender), { code: "UNSUPPORTED_WINDOW" });
   assert.equal(f.changes.length, 0);
+  assert.equal(f.api.storage.local.data.size, 0);
 });
 
 test("a closed window is not silently replaced by another window", async () => {
@@ -85,6 +88,7 @@ test("a closed window is not silently replaced by another window", async () => {
   f.windows.shift();
   await assert.rejects(f.handle(f.request(), f.sender), { code: "SOURCE_CHANGED" });
   assert.equal(f.changes.length, 0);
+  assert.equal(f.api.storage.local.data.size, 0);
 });
 
 test("a changed domain, pending navigation or moved tab invalidates the source", async () => {
@@ -107,12 +111,6 @@ test("all-tabs mode does not depend on the original tab still existing", async (
   await assert.rejects(validateSource(f.api, f.source, ArchiveMode.EXCEPT_CURRENT), { code: "SOURCE_CHANGED" });
 });
 
-test("unfinished archive commands fail explicitly without modifying tabs", async () => {
-  const f = fixture();
-  await assert.rejects(f.handle(f.request(Command.ARCHIVE_TABS, ArchiveMode.ALL), f.sender), { code: "NOT_IMPLEMENTED" });
-  assert.equal(f.changes.length, 0);
-});
-
 test("the worker snapshots only the source window and reports an empty selection", async () => {
   const f = fixture();
   f.tabs.push(
@@ -129,4 +127,5 @@ test("the worker snapshots only the source window and reports an empty selection
   f.tabs[0].url = "brave://newtab";
   await assert.rejects(f.handle(f.request(Command.ARCHIVE_TABS, ArchiveMode.ALL), f.sender), { code: "NO_TABS" });
   assert.equal(f.changes.length, 0);
+  assert.equal(f.api.storage.local.data.size, 0);
 });
