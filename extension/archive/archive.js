@@ -1,14 +1,15 @@
 import { resultKey } from "../shared/messages.js";
 import { showResult } from "../shared/results.js";
-import { deleteEntry, formatUsage, importOneTab, loadArchive, restore, storageUsage, watchArchive } from "./controller.js";
+import { deleteEntry, exportArchive, formatUsage, importBackup, importOneTab, loadArchive, restore, storageUsage, watchArchive } from "./controller.js";
 import { attachImportForm } from "./onetab-form.js";
+import { attachBackupForm, attachExport, downloadBackup } from "./backup-form.js";
 import { countLabel, displayTitle, renderArchive } from "./view.js";
 
 const status = document.querySelector("#status");
 const list = document.querySelector("#collections");
 const usage = document.querySelector("#usage");
 
-const state = { collections: [], invalidCount: 0, readError: false, opening: new Set(), results: new Map() };
+const state = { collections: [], invalidKeys: [], invalidCount: 0, readError: false, opening: new Set(), results: new Map() };
 
 const handlers = {
   async openItem(collection, item) {
@@ -72,11 +73,12 @@ async function reload() {
       reloadRequested = false;
       try {
         const { collections, invalidKeys } = await loadArchive(chrome);
-        Object.assign(state, { collections, invalidCount: invalidKeys.length, readError: false });
+        Object.assign(state, { collections, invalidKeys, invalidCount: invalidKeys.length, readError: false });
       } catch {
         state.readError = true;
       }
       render();
+      backupForm.refresh();
       const bytes = await storageUsage(chrome).catch(() => null);
       usage.textContent = bytes ? formatUsage(bytes) : "";
     } while (reloadRequested);
@@ -96,6 +98,24 @@ attachImportForm(document, {
   retry: document.querySelector("#onetab-retry"),
   result: document.querySelector("#onetab-result"),
 }, { send: (text, requestId) => importOneTab(chrome, text, requestId) });
+
+attachExport(document.querySelector("#backup-export"), document.querySelector("#backup-export-result"), {
+  request: () => exportArchive(chrome),
+  save: (backup) => downloadBackup(document, backup),
+});
+
+const backupForm = attachBackupForm(document, {
+  file: document.querySelector("#backup-file"),
+  preview: document.querySelector("#backup-preview"),
+  conflicts: document.querySelector("#backup-conflicts"),
+  confirm: document.querySelector("#backup-confirm"),
+  retry: document.querySelector("#backup-retry"),
+  result: document.querySelector("#backup-result"),
+}, {
+  send: (text, requestId) => importBackup(chrome, text, requestId),
+  readFile: (file) => file.text(),
+  getArchive: () => ({ collections: state.collections, invalidKeys: state.invalidKeys }),
+});
 
 watchArchive(chrome, reload);
 await reload();

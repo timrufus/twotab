@@ -7,6 +7,8 @@ export const Command = Object.freeze({
   RESTORE: "restore",
   DELETE: "delete",
   IMPORT_ONETAB: "import-onetab",
+  EXPORT_ARCHIVE: "export-archive",
+  IMPORT_BACKUP: "import-backup",
 });
 
 export const ArchiveMode = Object.freeze({

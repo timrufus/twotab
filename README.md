@@ -16,7 +16,11 @@ The worker (`background/restore-tabs.js`) restores links in the window containin
 
 Opened links remain in the archive. Links or collections can be removed, with confirmation for collection deletion. The page sends only IDs to the worker, which deletes them from a fresh snapshot in its write queue. Collections without links are removed. Repeated deletion of an absent item is safe.
 
-OneTab import and backup have not been implemented yet.
+OneTab import: paste “Export URLs” text on the archive page to preview link and collection counts and skipped lines before confirmation. The worker parses it again and writes a batch with preassigned IDs and `sortOrder`.
+
+Backups are available in the archive page’s “Backup” panel. “Export archive” downloads JSON (`format: "twotab-archive"`, `schemaVersion`, `exportedAt`, `collections` in display order: `id`, `createdAt`, and items with `id`, `title`, `url`, `pinned`) through a Blob link without the `downloads` permission. The worker reads a snapshot inside the write queue. Local `sortOrder`, operation statuses and live tab IDs are not exported. If storage contains corrupted records, the file is marked `incomplete: true` with the skipped count (`skippedRecords`), which is also shown on the page. “Import backup” validates the whole file (`shared/backup.js`): format, version, field types, unique IDs and HTTP(S) URLs; failure writes nothing. Only missing collections are added, above existing ones in file order, preserving IDs, dates and content. Collections with the same ID and content are skipped (local `sortOrder` is ignored); those with different content are reported as conflicts and remain unchanged. After partial failure, “Retry” continues the same request with the same `sortOrder` values; a new import of the same file adds only missing records.
+
+The data version is `schemaVersion: 1`. Extension updates do not alter `storage.local`; records with unknown versions are neither read nor deleted. Any schema change requires an explicit migration and a version increment.
 
 ## Development setup
 
@@ -46,7 +50,7 @@ There are no external npm packages. Validation commands also work without instal
 
 Chrome uses the same steps at `chrome://extensions`. Chromium 114 or newer is required; check target behavior in a current Brave release.
 
-After editing files, click Reload on the extension card and refresh open archive pages. Click the service worker link on the card to inspect worker errors. Do not uninstall just to update: uninstalling clears local data. Once export is available, make a backup before moving the directory or profile, or uninstalling.
+After editing files, click Reload on the extension card and refresh open archive pages. Click the service worker link on the card to inspect worker errors. Do not uninstall just to update: uninstalling clears local data. Use “Export archive” before moving the directory or profile, or uninstalling.
 
 ## Structure
 
@@ -62,12 +66,12 @@ tests/                        Tests using the built-in node:test runner
 tab-archive.md                Development and acceptance plan
 ```
 
-The UI sends commands to the worker with a captured source window. All archive mutations run in the worker (`background/archive-store.js` handles the queue, writes and deletion; `background/archive-tabs.js` runs archiving commands; `background/restore-tabs.js` restores links). For the archive page, `archive/controller.js` reads data and sends worker requests and `archive/view.js` renders through `textContent` only. Result text lives in `shared/results.js`.
+The UI sends commands to the worker with a captured source window. All archive mutations run in the worker (`background/archive-store.js` handles the queue, writes and deletion; `background/archive-tabs.js` runs archiving commands; `background/restore-tabs.js` restores links). For the archive page, `archive/controller.js` reads data and sends worker requests, `archive/view.js` renders through `textContent` only, and `archive/onetab-form.js` and `archive/backup-form.js` implement import and export forms. Result text lives in `shared/results.js`.
 
-Next: OneTab import (Task 5). Mocked API tests do not replace manual acceptance testing in Brave.
+Next: end-to-end testing and installation (Task 7). Mocked API tests do not replace manual acceptance testing in Brave.
 
 ## Validation
 
-On December 7, 2026, `npm run check` and all 79 `npm test` tests passed on Node.js 26.7.0. Installed Brave was identified as 158.1.100.58. Extension loading and the UI have not yet been checked in a real browser.
+On December 7, 2026, `npm run check` and all 112 `npm test` tests passed on Node.js 26.7.0. Installed Brave was identified as 158.1.100.58. Extension loading and the UI have not yet been checked in a real browser.
 
 For manual validation, load `extension/` and run the acceptance scenarios with fresh tabs: “Archive all tabs”, “all except this tab” and “this domain”. Then open a link and a whole collection from the archive, and delete a link and a collection.

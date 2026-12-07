@@ -1,4 +1,5 @@
-import { COLLECTION_PREFIX, SCHEMA_VERSION, collectionKey, validateCollection } from "../shared/archive-format.js";
+import { COLLECTION_PREFIX, SCHEMA_VERSION, collectionKey, readArchive, validateCollection } from "../shared/archive-format.js";
+import { classifyBackup, sameContent } from "../shared/backup.js";
 import { CommandError } from "./errors.js";
 
 export { COLLECTION_PREFIX, SCHEMA_VERSION, collectionKey };
@@ -83,6 +84,48 @@ export function createArchiveStore(api, enqueue = createQueue()) {
         await local.set({ [key]: collection });
         return true;
       });
+    },
+
+    // Readable collections in display order and keys of unreadable records, read inside the queue
+    // so a snapshot never sees half of another operation.
+    snapshot() {
+      return enqueue(async () => readArchive(await local.get(null)));
+    },
+
+    // Plans a backup import in one queue step: collections missing from the archive get the next
+    // sortOrder values (first one on top), identical ones are skipped, taken IDs are conflicts.
+    // The range is reserved like reserveSortOrders, so later collections land above the batch.
+    planBackup(incoming) {
+      return enqueue(async () => {
+        const items = await local.get(null);
+        const { missing, same, conflicts } = classifyBackup(incoming, readArchive(items));
+        const base = nextSortOrder(items);
+        if (missing.length) await local.set({ [SORT_ORDER_FLOOR_KEY]: base + missing.length - 1 });
+        const collections = missing.map((collection, index) => ({
+          schemaVersion: SCHEMA_VERSION,
+          id: collection.id,
+          createdAt: collection.createdAt,
+          sortOrder: base + missing.length - 1 - index,
+          items: collection.items.map(({ id, title, url, pinned }) => ({ id, title, url, pinned })),
+        }));
+        return { collections, skipped: same.length, conflicts: conflicts.map((collection) => collection.id) };
+      });
+    },
+
+    // For planned collections: how many are stored with the planned content, and which IDs are
+    // now taken by something else.
+    async checkCollections(collections) {
+      const items = await local.get(collections.map((collection) => collectionKey(collection.id)));
+      let present = 0;
+      const conflicts = [];
+      for (const collection of collections) {
+        const key = collectionKey(collection.id);
+        if (items[key] === undefined) continue;
+        const stored = validateCollection(items[key], key);
+        if (stored && sameContent(stored, collection)) present++;
+        else conflicts.push(collection.id);
+      }
+      return { present, conflicts };
     },
 
     // Number of the given collection IDs that are present in storage.

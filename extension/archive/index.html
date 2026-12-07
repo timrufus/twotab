@@ -28,6 +28,23 @@
         </div>
         <p id="onetab-result" class="status" role="status" aria-live="polite"></p>
       </details>
+      <details class="import-panel backup-panel">
+        <summary>Backup</summary>
+        <p class="muted">The archive is stored only in this browser profile and is deleted when the extension is removed. Export a backup before removing the extension or moving its folder or browser profile. Exporting and importing do not open or close tabs.</p>
+        <div class="import-actions">
+          <button id="backup-export" type="button">Export archive</button>
+        </div>
+        <p id="backup-export-result" class="status" role="status" aria-live="polite"></p>
+        <label class="backup-file">Import backup: <input id="backup-file" type="file" accept=".json,application/json"></label>
+        <p id="backup-preview" class="import-preview" aria-live="polite"></p>
+        <ul id="backup-conflicts" class="import-skipped"></ul>
+        <p class="muted import-note">Only missing collections are added, above existing ones. Existing collections are never replaced. Importing the same backup again does not create duplicates.</p>
+        <div class="import-actions">
+          <button id="backup-confirm" type="button">Import</button>
+          <button id="backup-retry" type="button" hidden>Retry</button>
+        </div>
+        <p id="backup-result" class="status" role="status" aria-live="polite"></p>
+      </details>
       <p id="status" class="status" role="status" aria-live="polite"></p>
       <div id="collections" class="collections" aria-live="polite"></div>
       <p class="availability muted">Collections are stored locally in this browser profile and are deleted when the extension is removed.</p>

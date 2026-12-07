@@ -39,6 +39,12 @@ export const deleteEntry = (api, collectionId, itemId) => send(api, Command.DELE
 // The same requestId continues a partly written import instead of starting a new one.
 export const importOneTab = (api, text, requestId) => send(api, Command.IMPORT_ONETAB, { text }, requestId);
 
+// The worker reads the snapshot inside its storage queue and returns the backup object.
+export const exportArchive = (api) => send(api, Command.EXPORT_ARCHIVE, {});
+
+// The same requestId continues a partly written backup import with the same IDs and order.
+export const importBackup = (api, text, requestId) => send(api, Command.IMPORT_BACKUP, { text }, requestId);
+
 export async function storageUsage(api) {
   const local = api.storage.local;
   if (typeof local.getBytesInUse !== "function") return null;

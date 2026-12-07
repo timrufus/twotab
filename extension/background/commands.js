@@ -6,6 +6,7 @@ import { createArchiveTabs } from "./archive-tabs.js";
 import { createRestoreTabs } from "./restore-tabs.js";
 import { createImporter } from "./import-collections.js";
 import { parseOneTab } from "../shared/onetab.js";
+import { buildBackup, parseBackup } from "../shared/backup.js";
 import { CommandError } from "./errors.js";
 
 export { CommandError };
@@ -101,7 +102,7 @@ export function createCommandHandler(api, { store = createArchiveStore(api) } = 
 
   const archiveTabs = createArchiveTabs(api, { store, collectTabs, openArchive: openArchiveOnce });
   const restoreTabs = createRestoreTabs(api, { store, validateWindow });
-  const importCollections = createImporter(api, { store });
+  const { importCollections, importBackup } = createImporter(api, { store });
 
   // Restore and delete come only from an archive page; its own window is the target window.
   function archivePageWindow(sender) {
@@ -149,6 +150,33 @@ export function createCommandHandler(api, { store = createArchiveStore(api) } = 
     });
   }
 
+  // The snapshot is read inside the storage queue; unreadable records are counted, never exported.
+  async function exportArchive() {
+    let snapshot;
+    try {
+      snapshot = await store.snapshot();
+    } catch {
+      throw new CommandError("EXPORT_FAILED", "Could not read the archive for export. Try again.");
+    }
+    return buildBackup({ collections: snapshot.collections, skippedRecords: snapshot.invalidKeys.length });
+  }
+
+  // The worker checks the file again instead of trusting the page's preview. An invalid file or an
+  // unsupported version writes nothing. A repeated requestId resumes the planned batch.
+  function restoreBackup(message) {
+    if (typeof message.text !== "string" || message.text.length > MAX_IMPORT_TEXT) {
+      throw new CommandError("INVALID_REQUEST", "Could not read the backup file.");
+    }
+    return importBackup({
+      requestId: message.requestId,
+      readBackup() {
+        const parsed = parseBackup(message.text);
+        if (!parsed.ok) throw new CommandError("INVALID_BACKUP", parsed.message);
+        return parsed.collections;
+      },
+    });
+  }
+
   return async function handleCommand(message, sender) {
     if (sender?.id !== api.runtime.id || !sender.url?.startsWith(api.runtime.getURL(""))) {
       throw new CommandError("INVALID_SENDER", "This command is unavailable in this context.");
@@ -177,6 +205,12 @@ export function createCommandHandler(api, { store = createArchiveStore(api) } = 
       case Command.IMPORT_ONETAB:
         archivePageWindow(sender);
         return importOneTab(message);
+      case Command.EXPORT_ARCHIVE:
+        archivePageWindow(sender);
+        return exportArchive();
+      case Command.IMPORT_BACKUP:
+        archivePageWindow(sender);
+        return restoreBackup(message);
       default:
         throw new CommandError("UNKNOWN_COMMAND", "Unknown extension command.");
     }
