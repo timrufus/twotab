@@ -45,7 +45,7 @@ For the MVP, retain the standard `storage.local` quota of 10 MB in modern Chrome
 The scaffold is ready. Opening the archive is wired up; the three archiving commands are disabled until saving is implemented in Task 3. Source context validation is implemented in the worker and covered by tests. Launching in Brave remains a manual check.
 
 - [x] Create the manifest, a popup with three commands and a separate “Open archive” action, the archive page and the background service worker. Use an English interface.
-- [ ] When the popup opens, capture the source window ID, active tab ID and displayed normalized hostname. Send them with the mode and `requestId` to the worker. Check that the source window still exists and is a regular, non-private window.
+- [x] When the popup opens, capture the source window ID, active tab ID and displayed normalized hostname. Send them with the mode and `requestId` to the worker. Check that the source window still exists and is a regular, non-private window.
 - [x] For “except this tab” and “this domain”, cancel before saving if the source tab disappears or moves to another window. For domain selection, also cancel if its current hostname differs from the one shown in the menu or navigation is pending. Ask the user to reopen the menu. A path change within the same normalized hostname does not itself change the domain selection.
 - [x] Set `incognito: not_allowed` and also reject requests from private contexts in the worker.
 - [x] Wire up validation commands. Check the manifest and the existence of files it references. Run both commands.

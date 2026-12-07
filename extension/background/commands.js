@@ -34,6 +34,7 @@ export async function validateSource(api, source, mode) {
     throw new CommandError("INVALID_MODE", "Unknown tab archiving mode.");
   }
   await validateWindow(api, source?.windowId);
+  if (source.hostname !== null && typeof source.hostname !== "string") throw reopenMenu();
   if (mode === ArchiveMode.ALL) return;
   if (!Number.isInteger(source.tabId) || source.tabId < 0) throw reopenMenu();
 
