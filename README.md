@@ -2,6 +2,16 @@
 
 A local tab archive for desktop Brave on macOS and Chrome. Features and acceptance criteria are documented in [tab-archive.md](completed/tab-archive.md).
 
+## Screenshots
+
+### Extension menu
+
+<a href="assets/screenshots/popup.png"><img src="assets/screenshots/popup.png" alt="TwoTab extension menu with options to archive the current tab, all tabs, other tabs, or tabs from the same domain" width="380"></a>
+
+### Tab archive
+
+[![TwoTab archive showing saved tab collections, website icons, and import and backup tools](assets/screenshots/archive.png)](assets/screenshots/archive.png)
+
 ## Current status
 
 A Manifest V3 extension using JavaScript and HTML/CSS, without a build step or external dependencies. Private windows are disabled.
