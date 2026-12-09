@@ -1,0 +1,11 @@
+Generated with the built-in image_gen tool.
+Transparent background: true.
+
+Use case: logo-brand.
+Asset type: a single finished browser-extension icon and favicon for the existing TwoTab project, square 1024 x 1024 composition.
+Primary request: a cool, instantly legible typographic monogram reading exactly "t²" (a lowercase Latin t followed by a raised superscript numeral 2, not a literal caret).
+Style: crisp, flat, geometric logo, confident extra-bold rounded sans-serif strokes, playful but precise. The lowercase t has a clear horizontal crossbar and a short curved foot; the superscript 2 is thick and unusually large enough to remain legible at 16 pixels.
+Composition: one indigo rounded-square tile nearly fills the canvas, with genuinely transparent outside corners. The white t and white superscript 2 form a compact, optically centered single mark with generous separation between the characters and very little wasted space. The 2 is at the upper right, about 45 percent of the t's height. The combined monogram occupies about 76 percent of tile width and height.
+Color palette: the existing interface's indigo #334dc5 and white #ffffff only.
+Constraints: exact text "t²", lowercase t, upper-right superscript 2. One icon only. Clean opaque flat fills, immaculate antialiasing and bold silhouettes optimized for a tiny browser toolbar icon. Real transparent background outside the rounded-square tile.
+Avoid: gradients, shadows, 3D, bevels, texture, photographs, mockups, decorative elements, additional text, watermarks, borders, extra frames, multiple concepts, literal "t^2", uppercase T.

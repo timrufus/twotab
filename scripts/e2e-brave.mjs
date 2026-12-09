@@ -278,6 +278,18 @@ try {
     await closeWindows(browser, windows);
   });
 
+  await check("send only this: only YouTube #1 archived, siblings and window B untouched", async () => {
+    const windows = await setupWindows(browser);
+    const response = await sendTabs(browser, windows.source, "current");
+    assert(response.ok, JSON.stringify(response));
+    const state = await windowState(browser, windows);
+    assert.deepEqual(urlsOf(state.newest.items), [SITE.yt1]);
+    assert.deepEqual(state.a.map((t) => t.url), [SITE.github, SITE.wiki, SITE.yt2, archiveUrl]);
+    assert.equal(state.a.find((t) => t.url === archiveUrl).active, true);
+    assert.deepEqual(state.b.map((t) => t.url), [SITE.yt3]);
+    await closeWindows(browser, windows);
+  });
+
   await check("send all except this: YouTube #1 stays active", async () => {
     const windows = await setupWindows(browser);
     const response = await sendTabs(browser, windows.source, "except-current");

@@ -1,0 +1,11 @@
+Edited with the built-in image_gen tool.
+Edit target: assets/branding/t-squared-warm-source.png
+Transparent background: true.
+
+Use case: precise-object-edit.
+Asset type: existing TwoTab browser-extension icon and favicon.
+Input image: the existing t-squared icon is the edit target.
+Change ONLY the colored background of the rounded-square tile to an elegant, warm, muted GREEN BOHO palette. Blend dusty sage, soft olive and gentle moss green in a subtle sophisticated gradient: a warm light sage highlight near the upper left (#A7AD8B), earthy olive-sage midtones (#899477), and softly deeper moss near the lower right (#717F67). The result should feel calm, earthy, natural, pastel, matte and tasteful, like a bohemian interior palette. Keep enough midtone depth for the white symbol to remain clearly legible at 16 pixels.
+Preserve EXACTLY the original white lowercase Latin t and superscript 2: their shapes, positions, proportions, stroke weights, spacing and white fill. Preserve the existing rounded-square silhouette, crop, margins and transparent outer corners. Do not redesign any geometry.
+Clean continuous smooth edges. Everything outside the tile must be fully transparent, without stray colored pixels or fringe artifacts.
+No leaves, flowers, patterns, extra symbols, borders, grain, shadows, 3D, bevels or additional lettering. No teal, cyan, blue, neon or bright emerald. Only replace the warm rose background with a warm sage/olive/moss boho gradient.

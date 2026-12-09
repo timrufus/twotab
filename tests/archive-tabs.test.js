@@ -84,6 +84,65 @@ test("send all except this keeps the source tab active and opens no archive", as
   assert.deepEqual(f.open(2), [20]);
 });
 
+test("send only this saves one pinned tab before closing and reuses the archive without touching siblings", async () => {
+  const f = setup();
+  const source = f.state.tabs.find((tab) => tab.id === 10);
+  source.pinned = true;
+  source.active = false;
+  f.state.tabs.find((tab) => tab.id === 13).active = true;
+  f.state.tabs.push({ id: 30, windowId: 1, url: ARCHIVE_URL, status: "complete", active: false });
+  f.state.beforeRemove = (id) => {
+    assert.equal(id, 10);
+    assert.equal(f.collections().length, 1, "persist before closing");
+    assert.equal(f.archiveTab(1).active, true);
+  };
+  const result = await f.handle(f.request(ArchiveMode.CURRENT));
+  assert.equal(f.collections().length, 1);
+  const { items } = f.collections()[0];
+  assert.equal(items.length, 1);
+  assert.deepEqual({ url: items[0].url, title: items[0].title, pinned: items[0].pinned },
+    { url: source.url, title: source.title, pinned: true });
+  assert.deepEqual(f.open(1), [11, 12, 13, 30]);
+  assert.deepEqual(f.open(2), [20]);
+  assert.equal(f.state.changes.some((change) => change.type === "create"), false);
+  assert.equal(result.saved, 1);
+  assert.equal(result.closed, 1);
+});
+
+test("send only this leaves the tab open if its URL changes while the collection is saved", async () => {
+  const f = setup();
+  const source = f.state.tabs.find((tab) => tab.id === 10);
+  const originalUrl = source.url;
+  f.api.storage.local.beforeSet = async () => { source.url = "https://example.com/new"; };
+  const result = await f.handle(f.request(ArchiveMode.CURRENT));
+  assert.equal(f.collections()[0].items[0].url, originalUrl);
+  assert.equal(result.saved, 1);
+  assert.equal(result.closed, 0);
+  assert.equal(result.changed, 1);
+  assert(f.open(1).includes(10));
+});
+
+test("send only this refuses a closed, moved, unsupported or navigating source without saving siblings", async () => {
+  for (const change of [
+    null,
+    { windowId: 2 },
+    { url: "brave://settings" },
+    { url: "https://example.com/" },
+    { pendingUrl: "https://youtube.com/next" },
+    { status: "loading" },
+  ]) {
+    const f = setup();
+    const source = f.state.tabs.find((tab) => tab.id === 10);
+    if (change) Object.assign(source, change);
+    else f.state.tabs.splice(f.state.tabs.indexOf(source), 1);
+    const before = f.open(1);
+    await assert.rejects(f.handle(f.request(ArchiveMode.CURRENT)), { code: "SOURCE_CHANGED" });
+    assert.deepEqual(f.open(1), before);
+    assert.equal(f.collections().length, 0);
+    assert.deepEqual(f.state.changes, []);
+  }
+});
+
 test("send this domain leaves other sites and other windows, then shows the archive", async () => {
   const f = setup();
   await f.handle(f.request(ArchiveMode.SAME_DOMAIN));
@@ -143,22 +202,24 @@ for (const [name, error, code, pattern] of [
   ["a failed write", new Error("IO error: storage unavailable"), "STORAGE_FAILED", /Could not save the collection/],
   ["exceeding the quota", new Error("Resource::kQuotaBytes quota exceeded"), "STORAGE_FULL", /Not enough space/],
 ]) {
-  test(`${name} keeps every tab open, reports the reason and does not block the next command`, async () => {
-    const f = setup();
-    const before = f.open(1);
-    f.api.storage.local.beforeSet = async () => { throw error; };
-    await assert.rejects(f.handle(f.request(ArchiveMode.ALL)), { code, message: pattern });
-    assert.deepEqual(f.open(1), before);
-    assert.equal(f.collections().length, 0);
-    assert.equal(f.archiveTab(1), undefined);
-    assert.match(formatResult(f.lastResult(1)), pattern);
-    assert.equal(resultKind(f.lastResult(1)), "error");
+  for (const mode of [ArchiveMode.ALL, ArchiveMode.CURRENT]) {
+    test(`${name} in ${mode} keeps every tab open, reports the reason and does not block the next command`, async () => {
+      const f = setup();
+      const before = f.open(1);
+      f.api.storage.local.beforeSet = async () => { throw error; };
+      await assert.rejects(f.handle(f.request(mode)), { code, message: pattern });
+      assert.deepEqual(f.open(1), before);
+      assert.equal(f.collections().length, 0);
+      assert.equal(f.archiveTab(1), undefined);
+      assert.match(formatResult(f.lastResult(1)), pattern);
+      assert.equal(resultKind(f.lastResult(1)), "error");
 
-    f.api.storage.local.beforeSet = null;
-    const message = f.request(ArchiveMode.ALL);
-    await f.handle(message);
-    assert.equal(f.collections().length, 1);
-  });
+      f.api.storage.local.beforeSet = null;
+      const message = f.request(mode);
+      await f.handle(message);
+      assert.equal(f.collections().length, 1);
+    });
+  }
 }
 
 test("a redelivered failed request reports the same error and does not save later", async () => {
@@ -171,13 +232,15 @@ test("a redelivered failed request reports the same error and does not save late
   assert.equal(f.collections().length, 0);
 });
 
-test("sending the only tab of a window closes it and leaves the archive page open", async () => {
-  const f = setup();
-  const result = await f.handle(f.request(ArchiveMode.ALL, { windowId: 2, tabId: 20, hostname: "youtube.com" }));
-  assert.equal(result.closed, 1);
-  assert.deepEqual(f.open(2), [f.archiveTab(2).id]);
-  assert(f.state.windows.some((window) => window.id === 2));
-});
+for (const mode of [ArchiveMode.ALL, ArchiveMode.CURRENT]) {
+  test(`sending the only tab of a window in ${mode} leaves the archive page open`, async () => {
+    const f = setup();
+    const result = await f.handle(f.request(mode, { windowId: 2, tabId: 20, hostname: "youtube.com" }));
+    assert.equal(result.closed, 1);
+    assert.deepEqual(f.open(2), [f.archiveTab(2).id]);
+    assert(f.state.windows.some((window) => window.id === 2));
+  });
+}
 
 test("tabs that navigated, started loading or moved after saving stay open; the collection stays whole", async () => {
   const f = setup();

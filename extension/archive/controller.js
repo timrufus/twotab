@@ -45,6 +45,10 @@ export const exportArchive = (api) => send(api, Command.EXPORT_ARCHIVE, {});
 // The same requestId continues a partly written backup import with the same IDs and order.
 export const importBackup = (api, text, requestId) => send(api, Command.IMPORT_BACKUP, { text }, requestId);
 
+export const autoBackupStatus = (api) => send(api, Command.AUTO_BACKUP_STATUS, {});
+export const configureAutoBackup = (api, enabled) => send(api, Command.AUTO_BACKUP_CONFIGURE, { enabled });
+export const saveAutoBackupNow = (api) => send(api, Command.AUTO_BACKUP_NOW, {});
+
 export async function storageUsage(api) {
   const local = api.storage.local;
   if (typeof local.getBytesInUse !== "function") return null;

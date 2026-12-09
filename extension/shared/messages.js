@@ -9,10 +9,14 @@ export const Command = Object.freeze({
   IMPORT_ONETAB: "import-onetab",
   EXPORT_ARCHIVE: "export-archive",
   IMPORT_BACKUP: "import-backup",
+  AUTO_BACKUP_STATUS: "auto-backup-status",
+  AUTO_BACKUP_CONFIGURE: "auto-backup-configure",
+  AUTO_BACKUP_NOW: "auto-backup-now",
   WAKE: "wake",
 });
 
 export const ArchiveMode = Object.freeze({
+  CURRENT: "current",
   ALL: "all",
   EXCEPT_CURRENT: "except-current",
   SAME_DOMAIN: "same-domain",

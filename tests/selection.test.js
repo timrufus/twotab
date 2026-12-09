@@ -22,6 +22,33 @@ test("send all takes every eligible tab of the source window, left to right", ()
   assert.deepEqual(titles(select(ArchiveMode.ALL)), ["GitHub", "YouTube #1", "Wikipedia", "YouTube #2"]);
 });
 
+test("send only this uses the captured tab ID even when another tab becomes active", () => {
+  const tabs = scenario();
+  tabs[1].active = false;
+  tabs[3].active = true;
+  tabs[3].url = tabs[1].url;
+  tabs[1].pinned = true;
+  const result = select(ArchiveMode.CURRENT, tabs);
+  assert.deepEqual(titles(result), ["YouTube #1"]);
+  assert.equal(result.tabs[0].id, 2);
+  assert.equal(result.tabs[0].pinned, true);
+  assert.equal(result.tabs[0].url, tabs[1].url);
+});
+
+test("send only this refuses an unsupported, navigating or changed source", () => {
+  for (const change of [
+    { url: "brave://settings" },
+    { url: "https://github.com/" },
+    { pendingUrl: "https://youtube.com/next" },
+    { status: "loading" },
+    { windowId: 2 },
+  ]) {
+    const tabs = scenario();
+    Object.assign(tabs[1], change);
+    assert.deepEqual(select(ArchiveMode.CURRENT, tabs), { ok: false, problem: SelectionProblem.SOURCE_CHANGED });
+  }
+});
+
 test("send all except this leaves out only the tab active when the menu opened", () => {
   assert.deepEqual(titles(select(ArchiveMode.EXCEPT_CURRENT)), ["GitHub", "Wikipedia", "YouTube #2"]);
 });
@@ -54,6 +81,7 @@ test("duplicate URLs stay separate and full URLs with query and fragment are kep
 
 test("a single tab window", () => {
   const tabs = [scenario()[1]];
+  assert.deepEqual(titles(select(ArchiveMode.CURRENT, tabs)), ["YouTube #1"]);
   assert.deepEqual(titles(select(ArchiveMode.ALL, tabs)), ["YouTube #1"]);
   assert.deepEqual(titles(select(ArchiveMode.SAME_DOMAIN, tabs)), ["YouTube #1"]);
   assert.deepEqual(select(ArchiveMode.EXCEPT_CURRENT, tabs), { ok: true, tabs: [] });
@@ -140,6 +168,9 @@ test("the result is a detached copy that does not mutate the snapshot", () => {
 });
 
 test("mode availability uses the same normalized hostname", () => {
+  assert.equal(isModeAvailable(ArchiveMode.CURRENT, "youtube.com"), true);
+  assert.equal(isModeAvailable(ArchiveMode.CURRENT, null), false);
+  assert.equal(isModeAvailable(ArchiveMode.CURRENT, ""), false);
   assert.equal(isModeAvailable(ArchiveMode.SAME_DOMAIN, "youtube.com"), true);
   assert.equal(isModeAvailable(ArchiveMode.SAME_DOMAIN, null), false);
   assert.equal(isModeAvailable(ArchiveMode.SAME_DOMAIN, ""), false);

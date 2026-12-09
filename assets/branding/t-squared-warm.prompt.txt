@@ -1,0 +1,10 @@
+Edited with the built-in image_gen tool.
+Edit target: assets/branding/t-squared-source.png
+Transparent background: true.
+
+Use case: precise-object-edit.
+Asset type: existing browser-extension icon and favicon.
+Input image: the existing TwoTab t-squared icon is the edit target.
+Change ONLY the colored fill of the rounded-square tile. Replace the cool blue fill with a beautiful, sophisticated WARM PASTEL palette: dusty rose, muted peach, warm blush, and a touch of terracotta-beige, blended in a very soft, restrained multi-stop gradient. Approximate colors #BA8380, #D0A08C, #C38D82. Create nuanced color variation with a soft peach glow toward the upper left and muted warm rose toward the lower right; elegant matte color, not shiny or metallic. Keep enough midtone depth behind the white lettering for a legible 16-pixel favicon.
+Preserve EXACTLY the original white lowercase "t" and raised superscript "2": same shapes, sizes, placement, spacing, white color, and smooth edges. Preserve the rounded-square silhouette, crop, margins and original transparent outside corners. Preserve the existing composition and all geometry.
+Do not add any objects, symbols, outlines, shadows, text, texture, grain, bevels or 3D effects. No blue, cold purple or neon hues. Only recolor the tile background; keep the white t² mark unchanged. Output the edited icon on a genuinely transparent background outside its rounded square.

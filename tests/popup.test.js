@@ -55,9 +55,10 @@ test("a private or missing active tab cannot become a source", async () => {
   await assert.rejects(captureSource(browser({ ...youtube, active: false }).api), /regular browser window/);
 });
 
-test("only the domain command is unavailable on a browser page", async () => {
+test("current-tab and domain commands are unavailable on a browser page", async () => {
   const source = await captureSource(browser({ ...youtube, url: "brave://settings" }).api);
   assert.equal(source.hostname, null);
+  assert.equal(isModeAvailable(source, ArchiveMode.CURRENT), false);
   assert.equal(isModeAvailable(source, ArchiveMode.SAME_DOMAIN), false);
   assert.equal(isModeAvailable(source, ArchiveMode.ALL), true);
   assert.equal(isModeAvailable(source, ArchiveMode.EXCEPT_CURRENT), true);
@@ -68,6 +69,7 @@ test("only the domain command is unavailable on a browser page", async () => {
 test("the popup shows the normalized hostname the worker will compare", async () => {
   const source = await captureSource(browser({ ...youtube, url: "https://WWW.YouTube.com:443/watch?v=1#t" }).api);
   assert.equal(domainLabel(source), "youtube.com");
+  assert.equal(isModeAvailable(source, ArchiveMode.CURRENT), true);
   assert.equal(isModeAvailable(source, ArchiveMode.SAME_DOMAIN), true);
 });
 
@@ -75,16 +77,17 @@ test("archive commands carry the captured source, mode and a unique request id",
   const f = browser({ ...youtube });
   const source = await captureSource(f.api);
   f.tabs[0].url = "brave://settings";
+  await assert.rejects(archiveTabs(f.api, source, ArchiveMode.CURRENT), /Open the extension menu/);
   await assert.rejects(archiveTabs(f.api, source, ArchiveMode.SAME_DOMAIN), /Open the extension menu/);
   await assert.rejects(archiveTabs(f.api, source, ArchiveMode.ALL), /No eligible tabs/);
-  assert.equal(f.sent.length, 2);
+  assert.equal(f.sent.length, 3);
   for (const message of f.sent) {
     assert.equal(message.namespace, NAMESPACE);
     assert.equal(message.type, Command.ARCHIVE_TABS);
     assert.deepEqual(message.source, { windowId: 1, tabId: 10, hostname: "youtube.com" });
     assert.match(message.requestId, /^[0-9a-f-]{36}$/);
   }
-  assert.deepEqual(f.sent.map((message) => message.mode), [ArchiveMode.SAME_DOMAIN, ArchiveMode.ALL]);
+  assert.deepEqual(f.sent.map((message) => message.mode), [ArchiveMode.CURRENT, ArchiveMode.SAME_DOMAIN, ArchiveMode.ALL]);
   assert.notEqual(f.sent[0].requestId, f.sent[1].requestId);
 });
 

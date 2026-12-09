@@ -59,7 +59,7 @@ export async function validateSource(api, source, mode) {
   }
   if (tab.incognito || tab.windowId !== source.windowId) throw reopenMenu();
 
-  if (mode === ArchiveMode.SAME_DOMAIN) {
+  if (mode === ArchiveMode.CURRENT || mode === ArchiveMode.SAME_DOMAIN) {
     const hostname = getHostname(tab.url);
     if (!hostname || hostname !== source.hostname || tab.pendingUrl || tab.status === "loading") {
       throw reopenMenu();
@@ -80,7 +80,7 @@ export async function collectTabs(api, source, mode) {
   return result.tabs;
 }
 
-export function createCommandHandler(api, { store = createArchiveStore(api) } = {}) {
+export function createCommandHandler(api, { store = createArchiveStore(api), autoBackup } = {}) {
   const openingArchives = new Map();
 
   async function openArchive(windowId) {
@@ -218,6 +218,14 @@ export function createCommandHandler(api, { store = createArchiveStore(api) } = 
       case Command.IMPORT_BACKUP:
         archivePageWindow(sender);
         return restoreBackup(message);
+      case Command.AUTO_BACKUP_STATUS:
+      case Command.AUTO_BACKUP_CONFIGURE:
+      case Command.AUTO_BACKUP_NOW:
+        archivePageWindow(sender);
+        if (!autoBackup) throw new CommandError("AUTO_BACKUP_UNAVAILABLE", "Automatic backups are unavailable. Reload the extension.");
+        if (message.type === Command.AUTO_BACKUP_STATUS) return autoBackup.getState();
+        if (message.type === Command.AUTO_BACKUP_CONFIGURE) return autoBackup.setEnabled(message.enabled);
+        return autoBackup.saveNow();
       default:
         throw new CommandError("UNKNOWN_COMMAND", "Unknown extension command.");
     }

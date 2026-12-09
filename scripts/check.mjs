@@ -35,12 +35,14 @@ try {
   assert(manifest.name && manifest.description, "Manifest needs a name and description");
   assert.equal(manifest.background?.type, "module");
   assert.equal(manifest.incognito, "not_allowed");
-  assert.deepEqual([...manifest.permissions].sort(), ["storage", "tabs"]);
+  assert.deepEqual([...manifest.permissions].sort(), ["alarms", "favicon", "offscreen", "storage", "tabs"]);
+  assert.deepEqual(manifest.optional_permissions, ["downloads"]);
   assert.equal(manifest.host_permissions?.length ?? 0, 0, "Host permissions are not required");
   assert.equal(manifest.content_scripts?.length ?? 0, 0, "Content scripts are not required");
   await assertExtensionFile(manifest.background.service_worker);
   await assertExtensionFile(manifest.action?.default_popup);
   await assertExtensionFile("archive/index.html");
+  await assertExtensionFile("offscreen/backup.html");
   for (const reference of Object.values(manifest.icons ?? {})) await assertExtensionFile(reference);
 
   const files = (await Promise.all(["extension", "scripts", "tests"].map((directory) => walk(path.join(root, directory))))).flat();
@@ -55,11 +57,16 @@ try {
     const source = await readFile(filename, "utf8");
     if (filename.endsWith(".html")) {
       assert(!/\son\w+\s*=/i.test(source), `Inline event handler in ${filename}`);
-      for (const match of source.matchAll(/<(?:script|link)\b[^>]*\b(?:src|href)=["']([^"']+)["'][^>]*>/gi)) {
+      for (const match of source.matchAll(/<(?:script|link|img)\b[^>]*\b(?:src|href)=["']([^"']+)["'][^>]*>/gi)) {
         await assertExtensionFile(match[1], path.dirname(filename));
       }
       for (const match of source.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)) {
         assert(!match[1].trim(), `Inline script in ${filename}`);
+      }
+    }
+    if (filename.endsWith(".css")) {
+      for (const match of source.matchAll(/url\(\s*["']?([^\s"')]+)["']?\s*\)/gi)) {
+        await assertExtensionFile(match[1], path.dirname(filename));
       }
     }
     if (filename.endsWith(".js")) {

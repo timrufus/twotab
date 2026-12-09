@@ -1,41 +1,94 @@
 :root {
   color-scheme: light dark;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  font-size: 15px;
+  font-size: 14px;
   line-height: 1.5;
-  --background: #f5f6fa;
+  -webkit-font-smoothing: antialiased;
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
+  --space-5: 20px; --space-6: 24px; --space-8: 32px; --space-10: 40px;
+  --radius-sm: 6px; --radius-md: 10px; --radius-lg: 14px;
+  --background: #f7f8fa;
   --surface: #ffffff;
-  --text: #20283a;
-  --muted: #616b7d;
-  --border: #dde1eb;
-  --accent: #334dc5;
+  --surface-subtle: #f5f7f6;
+  --surface-hover: #edf2ef;
+  --text: #19231e;
+  --muted: #65726a;
+  --border: #e2e8e4;
+  --border-strong: #c5d0c9;
+  --accent: #14753f;
+  --accent-hover: #0e6133;
   --accent-text: #ffffff;
-  --error: #b32037;
+  --accent-soft: #eaf6ee;
+  --error: #b42332;
+  --error-soft: #fff1f2;
+  --shadow-sm: 0 1px 3px rgb(22 34 27 / 4%);
   background: var(--background);
   color: var(--text);
 }
 
 * { box-sizing: border-box; }
 body { margin: 0; }
-h1, h2, p { margin: 0; }
-button { font: inherit; }
-button, a { -webkit-tap-highlight-color: transparent; }
+h1, h2, h3, p { margin: 0; }
+button, input, textarea { font: inherit; }
+button, a, summary { -webkit-tap-highlight-color: transparent; }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; opacity: .48; }
+button, a, summary, input, textarea { transition: background-color 140ms, border-color 140ms, color 140ms, box-shadow 140ms; }
+button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 a { color: var(--accent); }
-:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+[hidden] { display: none !important; }
+::selection { background: var(--accent-soft); color: var(--text); }
 .muted { color: var(--muted); }
-.brand { font-size: 22px; font-weight: 750; letter-spacing: -0.7px; }
-.status { min-height: 1.5em; font-size: 13px; }
+.brand { font-size: 18px; font-weight: 700; letter-spacing: -.5px; }
+.brand-mark { width: 34px; height: 34px; border-radius: 9px; flex: none; }
+.eyebrow { color: var(--muted); font-size: 11px; font-weight: 650; letter-spacing: .09em; text-transform: uppercase; }
+.button {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+  min-height: 36px; padding: 8px 12px; border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm); background: var(--surface); color: var(--text);
+  font-size: 13px; font-weight: 550; line-height: 1.4;
+}
+.button:hover:not(:disabled) { background: var(--surface-hover); border-color: var(--border-strong); }
+.button-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.button-primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+.button-quiet { background: transparent; border-color: transparent; }
+.icon-button { padding: 8px; width: 36px; flex: none; }
+.status { color: var(--muted); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.status:empty { display: none; }
 .status[data-kind="error"] { color: var(--error); }
+.icon {
+  display: inline-block; flex: none; width: 18px; height: 18px; background-color: currentColor;
+  -webkit-mask: var(--icon) center / contain no-repeat;
+  mask: var(--icon) center / contain no-repeat;
+}
+.icon-panel-top { --icon: url("../icons/ui/panel-top.svg"); }
+.icon-layers { --icon: url("../icons/ui/layers.svg"); }
+.icon-panel-top-close { --icon: url("../icons/ui/panel-top-close.svg"); }
+.icon-globe { --icon: url("../icons/ui/globe.svg"); }
+.icon-archive { --icon: url("../icons/ui/archive.svg"); }
+.icon-arrow-up-right { --icon: url("../icons/ui/arrow-up-right.svg"); }
+.icon-chevron-down { --icon: url("../icons/ui/chevron-down.svg"); }
+.icon-chevron-right { --icon: url("../icons/ui/chevron-right.svg"); }
+.icon-shield-check { --icon: url("../icons/ui/shield-check.svg"); }
+.icon-download { --icon: url("../icons/ui/download.svg"); }
+.icon-upload { --icon: url("../icons/ui/upload.svg"); }
+.icon-hard-drive { --icon: url("../icons/ui/hard-drive.svg"); }
+.icon-link { --icon: url("../icons/ui/link.svg"); }
+.icon-pin { --icon: url("../icons/ui/pin.svg"); }
+.icon-trash-2 { --icon: url("../icons/ui/trash-2.svg"); }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #171b25;
-    --surface: #202635;
-    --text: #f0f2f7;
-    --muted: #b0b8c9;
-    --border: #394256;
-    --accent: #b0bdff;
-    --accent-text: #172044;
-    --error: #ff9aab;
+    --background: #111513; --surface: #191f1b; --surface-subtle: #202822; --surface-hover: #29352d;
+    --text: #edf3ee; --muted: #a0afa5; --border: #2e3932; --border-strong: #46574b;
+    --accent: #7de5a2; --accent-hover: #a1eebc; --accent-text: #10321d; --accent-soft: #203d2a;
+    --error: #fca5af; --error-soft: #382126; --shadow-sm: 0 1px 3px rgb(0 0 0 / 15%);
   }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; scroll-behavior: auto !important; }
+}
+@media (forced-colors: active) {
+  .icon { background-color: CanvasText; forced-color-adjust: none; }
+  .button-primary .icon { background-color: ButtonText; }
 }

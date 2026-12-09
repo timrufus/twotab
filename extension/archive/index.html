@@ -3,51 +3,109 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Tab archive — TwoTab</title>
+    <title>Your archive — TwoTab</title>
+    <link rel="icon" type="image/png" sizes="16x16" href="../icons/icon-16.png">
+    <link rel="icon" type="image/png" sizes="32x32" href="../icons/icon-32.png">
     <link rel="stylesheet" href="../shared/base.css">
     <link rel="stylesheet" href="archive.css">
     <script type="module" src="archive.js"></script>
   </head>
   <body>
+    <header class="masthead">
+      <div class="masthead-inner">
+        <div class="identity">
+          <img class="brand-mark" src="../icons/icon-48.png" alt="" width="34" height="34">
+          <span class="brand">TwoTab</span>
+          <span class="app-label">Tab archive</span>
+        </div>
+        <div class="storage-info">
+          <span class="storage-label"><span class="icon icon-hard-drive" aria-hidden="true"></span>Stored on this device</span>
+          <span id="usage" class="usage"></span>
+        </div>
+      </div>
+    </header>
     <main class="archive">
-      <header class="archive-header">
-        <span class="brand">TwoTab</span>
-        <span class="muted">Tab archive</span>
-        <span id="usage" class="usage muted"></span>
-      </header>
-      <details class="import-panel">
-        <summary>Import from OneTab</summary>
-        <p class="muted">In OneTab, open “Export URLs”, copy all the text and paste it here. Blank lines separate collections. Imported collections appear above existing ones. No tabs are opened or closed.</p>
-        <textarea id="onetab-text" rows="8" spellcheck="false" aria-label="OneTab export text"></textarea>
-        <p id="onetab-preview" class="import-preview" aria-live="polite"></p>
-        <ul id="onetab-skipped" class="import-skipped"></ul>
-        <p class="muted import-note">Importing the same text again, including after a browser restart, creates duplicate collections.</p>
-        <div class="import-actions">
-          <button id="onetab-confirm" type="button">Import</button>
-          <button id="onetab-retry" type="button" hidden>Retry</button>
-        </div>
-        <p id="onetab-result" class="status" role="status" aria-live="polite"></p>
-      </details>
-      <details class="import-panel backup-panel">
-        <summary>Backup</summary>
-        <p class="muted">The archive is stored only in this browser profile and is deleted when the extension is removed. Export a backup before removing the extension or moving its folder or browser profile. Exporting and importing do not open or close tabs.</p>
-        <div class="import-actions">
-          <button id="backup-export" type="button">Export archive</button>
-        </div>
-        <p id="backup-export-result" class="status" role="status" aria-live="polite"></p>
-        <label class="backup-file">Import backup: <input id="backup-file" type="file" accept=".json,application/json"></label>
-        <p id="backup-preview" class="import-preview" aria-live="polite"></p>
-        <ul id="backup-conflicts" class="import-skipped"></ul>
-        <p class="muted import-note">Only missing collections are added, above existing ones. Existing collections are never replaced. Importing the same backup again does not create duplicates.</p>
-        <div class="import-actions">
-          <button id="backup-confirm" type="button">Import</button>
-          <button id="backup-retry" type="button" hidden>Retry</button>
-        </div>
-        <p id="backup-result" class="status" role="status" aria-live="polite"></p>
-      </details>
-      <p id="status" class="status" role="status" aria-live="polite"></p>
-      <div id="collections" class="collections" aria-live="polite"></div>
-      <p class="availability muted">Collections are stored locally in this browser profile and are deleted when the extension is removed.</p>
+      <div class="workspace">
+        <section class="saved-collections" aria-labelledby="archive-heading">
+          <div class="page-heading">
+            <div>
+              <h1 id="archive-heading">Your archive</h1>
+              <p class="page-description">Saved tabs, ready when you are.</p>
+            </div>
+            <p id="archive-summary" class="archive-summary" aria-live="polite"></p>
+          </div>
+          <p id="status" class="status page-status" role="status" aria-live="polite"></p>
+          <div id="collections" class="collections" aria-live="polite"></div>
+        </section>
+        <aside class="tools" aria-labelledby="tools-heading">
+          <h2 id="tools-heading" class="eyebrow">Archive tools</h2>
+          <div class="tools-stack">
+            <details class="tool-panel import-panel">
+              <summary>
+                <span class="tool-icon icon icon-upload" aria-hidden="true"></span>
+                <span class="tool-heading"><span class="tool-title">Import from OneTab</span><span class="tool-description">Bring your saved tabs along</span></span>
+                <span class="icon icon-chevron-down disclosure" aria-hidden="true"></span>
+              </summary>
+              <div class="tool-body">
+                <p>In OneTab, open “Export URLs”, copy the text and paste it here. Blank lines separate collections.</p>
+                <label class="field-label" for="onetab-text">OneTab export</label>
+                <textarea id="onetab-text" rows="6" spellcheck="false" placeholder="https://example.com | Page title"></textarea>
+                <p id="onetab-preview" class="import-preview" aria-live="polite"></p>
+                <ul id="onetab-skipped" class="import-skipped"></ul>
+                <p class="import-note">Collections are added above existing ones. Importing the same text again creates duplicates. No tabs are opened or closed.</p>
+                <div class="import-actions">
+                  <button id="onetab-confirm" class="button button-primary" type="button">Import tabs</button>
+                  <button id="onetab-retry" class="button" type="button" hidden>Retry</button>
+                </div>
+                <p id="onetab-result" class="status" role="status" aria-live="polite"></p>
+              </div>
+            </details>
+            <details class="tool-panel auto-backup-panel">
+              <summary>
+                <span class="tool-icon icon icon-shield-check" aria-hidden="true"></span>
+                <span class="tool-heading"><span class="tool-title">Automatic backups</span><span class="tool-description">Keep a copy in your downloads</span></span>
+                <span class="icon icon-chevron-down disclosure" aria-hidden="true"></span>
+              </summary>
+              <div class="tool-body">
+                <p>Save a JSON backup in the <strong>TwoTab</strong> subfolder of your browser’s downloads folder whenever your archive changes, even with this page closed.</p>
+                <p class="import-note">Nearby changes are saved together. Each file has a timestamp; previous copies are kept. Enabling this feature requires download access.</p>
+                <div class="import-actions stacked-actions">
+                  <button id="auto-backup-toggle" class="button" type="button" disabled>Enable automatic backups</button>
+                  <button id="auto-backup-now" class="button" type="button" disabled>Back up now</button>
+                  <button id="auto-backup-show" class="button button-quiet" type="button" disabled>Show latest backup</button>
+                </div>
+                <p id="auto-backup-status" class="status" role="status" aria-live="polite">Loading settings…</p>
+                <p id="auto-backup-file" class="import-note backup-path"></p>
+              </div>
+            </details>
+            <details class="tool-panel backup-panel">
+              <summary>
+                <span class="tool-icon icon icon-download" aria-hidden="true"></span>
+                <span class="tool-heading"><span class="tool-title">Backup &amp; restore</span><span class="tool-description">Export or restore a JSON file</span></span>
+                <span class="icon icon-chevron-down disclosure" aria-hidden="true"></span>
+              </summary>
+              <div class="tool-body">
+                <p>Export a copy before removing TwoTab or moving its folder or browser profile. Your archive is deleted when the extension is removed.</p>
+                <button id="backup-export" class="button" type="button"><span class="icon icon-download" aria-hidden="true"></span>Export archive</button>
+                <p id="backup-export-result" class="status" role="status" aria-live="polite"></p>
+                <div class="restore-section">
+                  <label class="field-label" for="backup-file">Restore from a backup</label>
+                  <input id="backup-file" type="file" accept=".json,application/json" aria-describedby="backup-help">
+                  <p id="backup-help" class="import-note">Only missing collections are added. Existing collections are never replaced. Reimporting a backup does not create duplicates or open tabs.</p>
+                  <p id="backup-preview" class="import-preview" aria-live="polite"></p>
+                  <ul id="backup-conflicts" class="import-skipped"></ul>
+                  <div class="import-actions">
+                    <button id="backup-confirm" class="button button-primary" type="button">Import backup</button>
+                    <button id="backup-retry" class="button" type="button" hidden>Retry</button>
+                  </div>
+                  <p id="backup-result" class="status" role="status" aria-live="polite"></p>
+                </div>
+              </div>
+            </details>
+          </div>
+          <p class="local-note"><span class="icon icon-shield-check" aria-hidden="true"></span><span>Your archive stays in this browser profile. No account or cloud sync.</span></p>
+        </aside>
+      </div>
     </main>
   </body>
 </html>

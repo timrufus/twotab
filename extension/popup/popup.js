@@ -47,6 +47,7 @@ async function recoverResult(lost = false) {
 try {
   source = await captureSource(chrome);
   domainText.textContent = domainLabel(source);
+  domainText.title = domainText.textContent;
   await recoverResult();
 } catch (error) {
   domainText.textContent = "Domain unavailable";

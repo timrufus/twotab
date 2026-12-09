@@ -144,3 +144,24 @@ test("a wake-up message does nothing and answers", async () => {
   assert.deepEqual(f.changes, []);
   await assert.rejects(f.handle({ namespace: NAMESPACE, requestId: "u", type: "nope" }, f.sender), { code: "UNKNOWN_COMMAND" });
 });
+
+test("auto backup controls accept only archive-page senders and route through the backup controller", async () => {
+  const f = fixture();
+  const calls = [];
+  const handle = createCommandHandler(f.api, { autoBackup: {
+    getState: async () => { calls.push("status"); return { enabled: false }; },
+    setEnabled: async (enabled) => { calls.push(["configure", enabled]); return { enabled }; },
+    saveNow: async () => { calls.push("now"); return { phase: "saving" }; },
+  } });
+  const archive = { id: "test", url: f.api.runtime.getURL("archive/index.html"), tab: { id: 30, windowId: 1 } };
+  for (const type of [Command.AUTO_BACKUP_STATUS, Command.AUTO_BACKUP_CONFIGURE, Command.AUTO_BACKUP_NOW]) {
+    await assert.rejects(handle(f.request(type), f.sender), { code: "INVALID_SENDER" });
+    await assert.rejects(handle(f.request(type), { ...archive, id: "other" }), { code: "INVALID_SENDER" });
+    await assert.rejects(handle(f.request(type), { ...archive, tab: { ...archive.tab, incognito: true } }), { code: "UNSUPPORTED_WINDOW" });
+  }
+  assert.deepEqual(calls, []);
+  assert.deepEqual(await handle(f.request(Command.AUTO_BACKUP_STATUS), archive), { enabled: false });
+  assert.deepEqual(await handle({ ...f.request(Command.AUTO_BACKUP_CONFIGURE), enabled: true }, archive), { enabled: true });
+  assert.deepEqual(await handle(f.request(Command.AUTO_BACKUP_NOW), archive), { phase: "saving" });
+  assert.deepEqual(calls, ["status", ["configure", true], "now"]);
+});

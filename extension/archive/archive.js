@@ -1,13 +1,37 @@
 import { resultKey, wakeWorker } from "../shared/messages.js";
 import { isUnfinished, notOpenedCount, showResult } from "../shared/results.js";
-import { deleteEntry, exportArchive, formatUsage, importBackup, importOneTab, loadArchive, restore, storageUsage, watchArchive } from "./controller.js";
+import { autoBackupStatus, configureAutoBackup, deleteEntry, exportArchive, formatUsage, importBackup, importOneTab, loadArchive, restore, saveAutoBackupNow, storageUsage, watchArchive } from "./controller.js";
 import { attachImportForm } from "./onetab-form.js";
 import { attachBackupForm, attachExport, downloadBackup } from "./backup-form.js";
 import { countLabel, displayTitle, renderArchive } from "./view.js";
+import { attachAutoBackupForm } from "./auto-backup-form.js";
+import { AUTO_BACKUP_KEY } from "../shared/auto-backup.js";
 
 const status = document.querySelector("#status");
 const list = document.querySelector("#collections");
 const usage = document.querySelector("#usage");
+const summary = document.querySelector("#archive-summary");
+
+attachAutoBackupForm({
+  toggle: document.querySelector("#auto-backup-toggle"),
+  retry: document.querySelector("#auto-backup-now"),
+  show: document.querySelector("#auto-backup-show"),
+  status: document.querySelector("#auto-backup-status"),
+  lastFile: document.querySelector("#auto-backup-file"),
+}, {
+  getState: () => autoBackupStatus(chrome),
+  configure: (enabled) => configureAutoBackup(chrome, enabled),
+  saveNow: () => saveAutoBackupNow(chrome),
+  requestPermission: () => chrome.permissions.request({ permissions: ["downloads"] }),
+  showDownload: (id) => chrome.downloads.show(id),
+  watch: (onChange) => {
+    const listener = (changes) => {
+      if (AUTO_BACKUP_KEY in changes) onChange(changes[AUTO_BACKUP_KEY].newValue);
+    };
+    chrome.storage.local.onChanged.addListener(listener);
+    return () => chrome.storage.local.onChanged.removeListener(listener);
+  },
+});
 
 const state = { collections: [], invalidKeys: [], invalidCount: 0, readError: false, opening: new Set(), results: new Map() };
 
@@ -58,6 +82,9 @@ const handlers = {
 
 function render() {
   renderArchive(document, list, state, handlers);
+  const collections = state.collections.length;
+  const tabs = state.collections.reduce((total, collection) => total + collection.items.length, 0);
+  summary.textContent = state.readError ? "" : `${countLabel(tabs)} in ${collections} ${collections === 1 ? "collection" : "collections"}`;
 }
 
 // Reloads are serialized; a change arriving during a load schedules one more load.

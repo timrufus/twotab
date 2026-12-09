@@ -11,7 +11,9 @@ export const isArchivableTab = (tab) => Boolean(tab) && !tab.incognito && getHos
 const hasPendingNavigation = (tab) => Boolean(tab.pendingUrl) || tab.status === "loading";
 
 export function isModeAvailable(mode, hostname) {
-  if (mode === ArchiveMode.SAME_DOMAIN) return typeof hostname === "string" && hostname.length > 0;
+  if (mode === ArchiveMode.CURRENT || mode === ArchiveMode.SAME_DOMAIN) {
+    return typeof hostname === "string" && hostname.length > 0;
+  }
   return Object.values(ArchiveMode).includes(mode);
 }
 
@@ -35,12 +37,14 @@ export function selectTabs({ mode, sourceTabId, hostname, windowId, tabs }) {
   let keep = isArchivableTab;
   if (mode === ArchiveMode.EXCEPT_CURRENT) {
     keep = (tab) => tab.id !== sourceTabId && isArchivableTab(tab);
-  } else if (mode === ArchiveMode.SAME_DOMAIN) {
+  } else if (mode === ArchiveMode.CURRENT || mode === ArchiveMode.SAME_DOMAIN) {
     if (!isModeAvailable(mode, hostname) || getHostname(sourceTab.url) !== hostname
       || hasPendingNavigation(sourceTab)) {
       return { ok: false, problem: SelectionProblem.SOURCE_CHANGED };
     }
-    keep = (tab) => isArchivableTab(tab) && getHostname(tab.url) === hostname;
+    keep = mode === ArchiveMode.CURRENT
+      ? (tab) => tab.id === sourceTabId && isArchivableTab(tab)
+      : (tab) => isArchivableTab(tab) && getHostname(tab.url) === hostname;
   }
 
   return {

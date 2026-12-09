@@ -1,10 +1,16 @@
 import { CommandError, createCommandHandler } from "./commands.js";
 import { NAMESPACE } from "../shared/messages.js";
+import { createArchiveStore } from "./archive-store.js";
+import { createAutoBackup, installAutoBackup } from "./auto-backup.js";
+import { createBackupDownload } from "./backup-download.js";
 
-const handleCommand = createCommandHandler(chrome);
+const store = createArchiveStore(chrome);
+const autoBackup = createAutoBackup(chrome, { store, download: createBackupDownload(chrome) });
+const handleCommand = createCommandHandler(chrome, { store, autoBackup });
+installAutoBackup(chrome, autoBackup);
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  if (message?.namespace !== NAMESPACE) return false;
+  if (message?.namespace !== NAMESPACE || message.target === "backup-document") return false;
 
   handleCommand(message, sender).then(
     (data) => sendResponse({ ok: true, data }),

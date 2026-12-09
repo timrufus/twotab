@@ -95,6 +95,40 @@ test("an empty archive shows the empty state; unreadable records show an error n
   assert.match(container.byClass("read-error")[0].textContent, /2 archive records.*not been deleted/);
 });
 
+test("site icons use the extension favicon resource with the complete encoded page URL", () => {
+  const pageUrl = 'https://www.example.com/a?query=a%26b&title="Hello"#section';
+  const entry = collection("c", 1, [item("c:0", pageUrl, "Example")]);
+  const { container } = render({ collections: [entry] });
+  const [image] = container.byClass("site-favicon");
+  const src = new URL(image.getAttribute("src"), "chrome-extension://twotab/archive/index.html");
+  assert.equal(src.protocol, "chrome-extension:");
+  assert.equal(src.hostname, "twotab");
+  assert.equal(src.pathname, "/_favicon/");
+  assert.equal(src.searchParams.get("pageUrl"), pageUrl);
+  assert.equal(src.searchParams.get("size"), "32");
+  assert.deepEqual([...src.searchParams.keys()], ["pageUrl", "size"]);
+  assert.equal(image.getAttribute("loading"), "lazy");
+  assert.equal(image.getAttribute("alt"), "");
+  assert.equal(container.byClass("link-symbol")[0].getAttribute("aria-hidden"), "true");
+});
+
+test("site icons keep a fallback while loading and after failure without disrupting archive actions", () => {
+  const entry = collection("c", 1, [item("c:0", "https://a.example/", "A"), item("c:1", "https://b.example/", "B")]);
+  const { container, calls } = render({ collections: [entry] });
+  const [loaded, failed] = container.byClass("site-favicon");
+  const symbols = container.byClass("link-symbol");
+  assert.equal(symbols.every((symbol) => symbol.dataset.favicon === "loading"), true);
+  loaded.dispatch("load");
+  failed.dispatch("error");
+  assert.equal(symbols[0].dataset.favicon, "loaded");
+  assert.equal(symbols[1].dataset.favicon, "error");
+  assert.equal(failed.hidden, true, "a failed image never shows the browser's broken-image marker");
+  assert.equal(symbols[1].byClass("icon-globe").length, 1);
+  assert.equal(container.byClass("link-title")[1].textContent, "B");
+  container.byClass("link-title")[1].click();
+  assert.deepEqual(calls, [["openItem", "c", "c:1"]]);
+});
+
 test("buttons and plain link clicks call handlers; modified clicks keep the browser default", () => {
   const entry = collection("c", 1, [item("c:0", "https://a.example/", "A"), item("c:1", "https://b.example/", "B")]);
   const { container, calls } = render({ collections: [entry] });
@@ -102,6 +136,9 @@ test("buttons and plain link clicks call handlers; modified clicks keep the brow
   assert.equal(link.click().defaultPrevented, true);
   assert.equal(link.click({ metaKey: true }).defaultPrevented, false);
   assert.equal(link.click({ button: 1 }).defaultPrevented, false);
+  assert.equal(container.byClass("remove")[1].getAttribute("aria-label"), "Remove “B”");
+  assert.match(container.byClass("remove-all")[0].getAttribute("aria-label"), /^Delete collection \(2 tabs, /);
+  assert.equal(container.byClass("remove")[1].children[0].getAttribute("aria-hidden"), "true");
   container.byClass("open-all")[0].click();
   container.byClass("remove")[1].click();
   container.byClass("remove-all")[0].click();

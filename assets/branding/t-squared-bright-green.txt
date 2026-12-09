@@ -1,0 +1,13 @@
+TwoTab active icon
+
+Background: solid bright green #00A63E, including all four corners.
+Symbol: white t with a raised 2, retaining the original glyph shapes.
+Format: fully opaque RGB PNG; no alpha channel or transparency chunk.
+Source geometry: t-squared-boho-source.png.
+The original textured background is replaced programmatically, without image generation.
+
+Rebuild on macOS with Python 3 and the built-in sips utility:
+python3 scripts/recolor-icons.py
+
+Master: assets/branding/t-squared-bright-green-source.png
+Extension sizes: 16, 24, 32, 48 and 128 pixels in extension/icons/.
